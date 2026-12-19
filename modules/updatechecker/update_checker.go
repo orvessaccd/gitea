@@ -5,7 +5,12 @@ package updatechecker
 
 import (
 	"context"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
+	"net/url"
+	"strings"
+	"time"
 
 	"gitea.dev/modules/jsonlimit"
 	"gitea.dev/modules/proxy"
@@ -15,24 +20,65 @@ import (
 	"github.com/hashicorp/go-version"
 )
 
-// CheckerState stores the remote version from the JSON endpoint
-type CheckerState struct {
+type checkerState struct {
 	LatestVersion string
+	SourceHash    [sha256.Size]byte
 }
 
-func (CheckerState) StateName() string {
+func (checkerState) StateName() string {
 	return "update-checker"
 }
 
-// GiteaUpdateChecker returns error when new version of Gitea is available
-func GiteaUpdateChecker(httpEndpoint string) error {
+func allowedEndpoint(u *url.URL) bool {
+	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	if host == "" || (u.Scheme != "https" && u.Scheme != "http") {
+		return false
+	}
+	for _, domain := range []string{"gitea.com", "gitea.io"} {
+		if host == domain || strings.HasSuffix(host, "."+domain) {
+			return false
+		}
+	}
+	return true
+}
+
+func configuredEndpoint() string {
+	section, _ := setting.CfgProvider.GetSection("cron.update_checker")
+	if !setting.ConfigSectionKeyBool(section, "ENABLED") {
+		return ""
+	}
+	endpoint := strings.TrimSpace(setting.ConfigSectionKeyString(section, "HTTP_ENDPOINT"))
+	u, err := url.Parse(endpoint)
+	if err != nil || !allowedEndpoint(u) {
+		return ""
+	}
+	return endpoint
+}
+
+func Enabled() bool {
+	return configuredEndpoint() != ""
+}
+
+func Check(ctx context.Context) error {
+	endpoint := configuredEndpoint()
+	if endpoint == "" {
+		return nil
+	}
 	httpClient := &http.Client{
+		Timeout: 30 * time.Second,
 		Transport: &http.Transport{
 			Proxy: proxy.Proxy(),
 		},
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 10 || !allowedEndpoint(req.URL) {
+				return http.ErrUseLastResponse
+			}
+			return nil
+		},
 	}
+	defer httpClient.CloseIdleConnections()
 
-	req, err := http.NewRequest(http.MethodGet, httpEndpoint, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return err
 	}
@@ -41,6 +87,9 @@ func GiteaUpdateChecker(httpEndpoint string) error {
 		return err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("unexpected update feed status %d", resp.StatusCode)
+	}
 
 	type respType struct {
 		Latest struct {
@@ -53,39 +102,29 @@ func GiteaUpdateChecker(httpEndpoint string) error {
 		return err
 	}
 
-	return UpdateRemoteVersion(req.Context(), respData.Latest.Version)
+	return system.AppState.Set(ctx, &checkerState{
+		LatestVersion: respData.Latest.Version,
+		SourceHash:    sha256.Sum256([]byte(endpoint)),
+	})
 }
 
-// UpdateRemoteVersion updates the latest available version of Gitea
-func UpdateRemoteVersion(ctx context.Context, version string) (err error) {
-	return system.AppState.Set(ctx, &CheckerState{LatestVersion: version})
-}
-
-// GetRemoteVersion returns the current remote version (or currently installed version if fail to fetch from DB)
-func GetRemoteVersion(ctx context.Context) string {
-	item := new(CheckerState)
-	if err := system.AppState.Get(ctx, item); err != nil {
+// AvailableVersion only shows a newer release from the configured feed.
+func AvailableVersion(ctx context.Context) string {
+	endpoint := configuredEndpoint()
+	if endpoint == "" {
+		return ""
+	}
+	curVer, err := version.NewVersion(setting.AppVer)
+	if err != nil {
+		return ""
+	}
+	item := new(checkerState)
+	if err := system.AppState.Get(ctx, item); err != nil || item.SourceHash != sha256.Sum256([]byte(endpoint)) {
+		return ""
+	}
+	remoteVer, err := version.NewVersion(item.LatestVersion)
+	if err != nil || !curVer.LessThan(remoteVer) {
 		return ""
 	}
 	return item.LatestVersion
-}
-
-// GetNeedUpdate returns true whether a newer version of Gitea is available
-func GetNeedUpdate(ctx context.Context) bool {
-	curVer, err := version.NewVersion(setting.AppVer)
-	if err != nil {
-		// return false to fail silently
-		return false
-	}
-	remoteVerStr := GetRemoteVersion(ctx)
-	if remoteVerStr == "" {
-		// no remote version is known
-		return false
-	}
-	remoteVer, err := version.NewVersion(remoteVerStr)
-	if err != nil {
-		// return false to fail silently
-		return false
-	}
-	return curVer.LessThan(remoteVer)
 }

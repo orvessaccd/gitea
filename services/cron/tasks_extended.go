@@ -145,19 +145,13 @@ func registerDeleteOldAuditEvents() {
 }
 
 func registerUpdateGiteaChecker() {
-	type UpdateCheckerConfig struct {
-		BaseConfig
-		HTTPEndpoint string
+	if !updatechecker.Enabled() {
+		return
 	}
-	RegisterTaskFatal("update_checker", &UpdateCheckerConfig{
-		BaseConfig: BaseConfig{
-			Enabled:    true,
-			RunAtStart: false,
-			Schedule:   "@every 168h",
-		},
-		HTTPEndpoint: "https://dl.gitea.com/gitea/version.json",
-	}, func(ctx context.Context, _ *user_model.User, config *UpdateCheckerConfig) error {
-		return updatechecker.GiteaUpdateChecker(config.HTTPEndpoint)
+	RegisterTaskFatal("update_checker", &BaseConfig{
+		Schedule: "@every 168h",
+	}, func(ctx context.Context, _ *user_model.User, _ *BaseConfig) error {
+		return updatechecker.Check(ctx)
 	})
 }
 

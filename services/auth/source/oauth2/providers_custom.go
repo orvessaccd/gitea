@@ -4,7 +4,10 @@
 package oauth2
 
 import (
+	"net/url"
+
 	"gitea.dev/modules/setting"
+	"gitea.dev/modules/util"
 
 	"github.com/markbates/goth"
 	"github.com/markbates/goth/providers/azureadv2"
@@ -78,11 +81,17 @@ func init() {
 
 	RegisterGothProvider(NewCustomProvider(
 		"gitea", "Gitea", &CustomURLSettings{
-			TokenURL:   requiredAttribute(gitea.TokenURL),
-			AuthURL:    requiredAttribute(gitea.AuthURL),
-			ProfileURL: requiredAttribute(gitea.ProfileURL),
+			TokenURL:   requiredAttribute(""),
+			AuthURL:    requiredAttribute(""),
+			ProfileURL: requiredAttribute(""),
 		},
 		func(clientID, secret, callbackURL string, custom *CustomURLMapping, scopes []string) (goth.Provider, error) {
+			for _, endpoint := range []string{custom.AuthURL, custom.TokenURL, custom.ProfileURL} {
+				u, err := url.Parse(endpoint)
+				if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") {
+					return nil, util.NewInvalidArgumentErrorf("Gitea OAuth requires explicit HTTP or HTTPS URLs for authorization, token exchange and user profile")
+				}
+			}
 			return gitea.NewCustomisedURL(clientID, secret, callbackURL, custom.AuthURL, custom.TokenURL, custom.ProfileURL, scopes...), nil
 		}))
 

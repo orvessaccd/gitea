@@ -4,11 +4,50 @@
 package oauth2
 
 import (
+	"testing"
 	"time"
 
+	"gitea.dev/modules/util"
+
 	"github.com/markbates/goth"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"golang.org/x/oauth2"
 )
+
+func TestGiteaProviderRequiresExplicitEndpoints(t *testing.T) {
+	settings := gothProviders["gitea"].CustomURLSettings()
+	assert.Empty(t, settings.AuthURL.Value)
+	assert.Empty(t, settings.TokenURL.Value)
+	assert.Empty(t, settings.ProfileURL.Value)
+
+	const (
+		authURL    = "https://login.example.org/login/oauth/authorize"
+		tokenURL   = "https://login.example.org/login/oauth/access_token"
+		profileURL = "https://login.example.org/api/v1/user"
+	)
+	for _, mapping := range []*CustomURLMapping{
+		nil,
+		{TokenURL: tokenURL, ProfileURL: profileURL},
+		{AuthURL: authURL, ProfileURL: profileURL},
+		{AuthURL: authURL, TokenURL: tokenURL},
+		{AuthURL: authURL, TokenURL: tokenURL, ProfileURL: "/api/v1/user"},
+	} {
+		_, err := createProvider("login", &Source{Provider: "gitea", CustomURLMapping: mapping})
+		require.ErrorIs(t, err, util.ErrInvalidArgument)
+	}
+
+	provider, err := createProvider("login", &Source{
+		Provider:         "gitea",
+		CustomURLMapping: &CustomURLMapping{AuthURL: authURL, TokenURL: tokenURL, ProfileURL: profileURL},
+	})
+	require.NoError(t, err)
+	session, err := provider.BeginAuth("state")
+	require.NoError(t, err)
+	location, err := session.GetAuthURL()
+	require.NoError(t, err)
+	assert.Contains(t, location, authURL+"?")
+}
 
 type fakeProvider struct{}
 

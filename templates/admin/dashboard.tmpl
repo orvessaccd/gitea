@@ -1,8 +1,8 @@
 {{template "admin/layout_head" (dict "pageClass" "admin dashboard")}}
 	<div class="admin-setting-content">
-		{{if .NeedUpdate}}
+		{{if .RemoteVersion}}
 			<div class="ui negative message flash-error">
-				<p>{{ctx.Locale.Tr "admin.dashboard.new_version_hint" .RemoteVersion AppVer "https://blog.gitea.com"}}</p>
+				<p>{{ctx.Locale.Tr "admin.dashboard.update_checker"}} · {{ctx.Locale.Tr "version"}} {{AppVer}} → {{.RemoteVersion}}</p>
 			</div>
 		{{end}}
 		<h4 class="ui top attached header">

@@ -50,7 +50,7 @@ func oauthCLIFlags() []cli.Flag {
 		&cli.StringFlag{
 			Name:  "use-custom-urls",
 			Value: "false",
-			Usage: "Use custom URLs for GitLab/GitHub OAuth endpoints",
+			Usage: "Use custom OAuth endpoints (required for Gitea)",
 		},
 		&cli.StringFlag{
 			Name:  "custom-tenant-id",
@@ -60,17 +60,17 @@ func oauthCLIFlags() []cli.Flag {
 		&cli.StringFlag{
 			Name:  "custom-auth-url",
 			Value: "",
-			Usage: "Use a custom Authorization URL (option for GitLab/GitHub)",
+			Usage: "Use a custom authorization URL (required for Gitea)",
 		},
 		&cli.StringFlag{
 			Name:  "custom-token-url",
 			Value: "",
-			Usage: "Use a custom Token URL (option for GitLab/GitHub)",
+			Usage: "Use a custom token URL (required for Gitea)",
 		},
 		&cli.StringFlag{
 			Name:  "custom-profile-url",
 			Value: "",
-			Usage: "Use a custom Profile URL (option for GitLab/GitHub)",
+			Usage: "Use a custom profile URL (required for Gitea)",
 		},
 		&cli.StringFlag{
 			Name:  "custom-email-url",

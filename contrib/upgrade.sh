@@ -1,14 +1,36 @@
 #!/usr/bin/env bash
-# This is an update script for gitea installed via the binary distribution
-# from dl.gitea.com on linux as systemd service. It performs a backup and updates
-# Gitea in place.
-# NOTE: This adds the GPG Signing Key of the Gitea maintainers to the keyring.
-# Depends on: bash, curl, xz, sha256sum. optionally jq, gpg
-#   See section below for available environment vars.
-#   When no version is specified, updates to the latest release.
-# Examples:
-#   upgrade.sh 1.15.10
-#   giteahome=/opt/gitea giteaconf=$giteahome/app.ini upgrade.sh
+# Back up and upgrade a Linux installation from this fork's own release directory.
+# Serve version.json (latest.version) and <version>/gitea-<version>-<arch>.xz
+# with adjacent .sha256 and .asc files. Use a keyring with only trusted release keys.
+#   export GITEA_RELEASE_BASE_URL=https://releases.example.org/gitea
+#   export GITEA_RELEASE_KEYRING=/etc/gitea/release-keys.gpg
+#   upgrade.sh -v 28.1.0   # omit -v to read version.json using jq
+set -euo pipefail
+
+while (( $# )); do
+  case "$1" in
+    -v | --version ) giteaversion="${2:?Missing version}"; shift 2 ;;
+    -y | --yes ) no_confirm="yes"; shift ;;
+    --ignore-gpg ) echo "Signature verification is required. Set GITEA_RELEASE_KEYRING to a trusted local keyring." >&2; exit 1 ;;
+    -- ) break ;;
+    * ) echo "Usage: upgrade.sh [-v <version>] [-y]" >&2; exit 1 ;;
+  esac
+done
+
+release_url="${GITEA_RELEASE_BASE_URL:-}"
+if [[ ! "$release_url" =~ ^https://([a-zA-Z0-9.-]+|\[[a-fA-F0-9:]+\])(:[0-9]+)?(/[^?#[:space:]]*)?$ ]]; then
+  echo "Set GITEA_RELEASE_BASE_URL to the HTTPS release directory for this fork." >&2
+  exit 1
+fi
+if [[ "${BASH_REMATCH[1],,}" =~ (^|\.)gitea\.(com|io|dev)\.*$ ]]; then
+  echo "GITEA_RELEASE_BASE_URL must point to this fork's releases." >&2
+  exit 1
+fi
+release_url="${release_url%/}"
+if [[ "${GITEA_RELEASE_KEYRING:-}" != /* || ! -f "$GITEA_RELEASE_KEYRING" || ! -r "$GITEA_RELEASE_KEYRING" ]]; then
+  echo "Set GITEA_RELEASE_KEYRING to the absolute path of a trusted local public keyring." >&2
+  exit 1
+fi
 
 # Check if gitea service is running
 if ! pidof gitea &> /dev/null; then
@@ -46,19 +68,10 @@ function require {
   done
 }
 
-# parse command line arguments
-while true; do
-  case "$1" in
-    -v | --version ) giteaversion="$2"; shift 2 ;;
-    -y | --yes ) no_confirm="yes"; shift ;;
-    --ignore-gpg) ignore_gpg="yes"; shift ;;
-    "" | -- ) shift; break ;;
-    * ) echo "Usage:  [<environment vars>] upgrade.sh [-v <version>] [-y] [--ignore-gpg]"; exit 1;; 
-  esac
-done
-
-# exit once any command fails. this means that each step should be idempotent!
-set -euo pipefail
+function fetch_release {
+  # Reject redirects so downloads stay on the configured server.
+  curl --disable --globoff --connect-timeout 10 --fail --silent --show-error --location --max-redirs 0 "$release_url/$1"
+}
 
 if [[ -f /etc/os-release ]]; then
   os_release=$(cat /etc/os-release)
@@ -73,13 +86,16 @@ if [[ -f /etc/os-release ]]; then
   fi
 fi
 
-require curl xz sha256sum "$sudocmd"
+require curl xz sha256sum gpgv "$sudocmd"
 
 # select version to install
 if [[ -z "${giteaversion:-}" ]]; then
   require jq
-  giteaversion=$(curl --connect-timeout 10 -sL https://dl.gitea.com/gitea/version.json | jq -r .latest.version)
-  echo "Latest available version is $giteaversion"
+  giteaversion=$(fetch_release version.json | jq -er '.latest.version | strings')
+fi
+if [[ ! "$giteaversion" =~ ^[a-zA-Z0-9][a-zA-Z0-9._+-]*$ ]]; then
+  echo "Invalid release version." >&2
+  exit 1
 fi
 
 # confirm update
@@ -87,7 +103,7 @@ echo "Checking currently installed version..."
 current=$(giteacmd --version | cut -d ' ' -f 3)
 [[ "$current" == "$giteaversion" ]] && echo "$current is already installed, stopping." && exit 0
 if [[ -z "${no_confirm:-}"  ]]; then
-  echo "Make sure to read the changelog first: https://github.com/go-gitea/gitea/releases"
+  echo "Check the release notes for this fork before updating from $release_url."
   echo "Are you ready to update Gitea from ${current} to ${giteaversion}? (y/N)"
   read -r confirm
   [[ "$confirm" == "y" ]] || [[ "$confirm" == "Y" ]] || exit 1
@@ -100,19 +116,14 @@ cd "$giteahome" # needed for gitea dump later
 
 # download new binary
 binname="gitea-${giteaversion}-${arch}"
-binurl="https://dl.gitea.com/gitea/${giteaversion}/${binname}.xz"
-echo "Downloading $binurl..."
-curl --connect-timeout 10 --silent --show-error --fail --location -O "$binurl{,.sha256,.asc}"
+echo "Downloading $binname from $release_url..."
+for file in "$binname".xz{,.sha256,.asc}; do
+  fetch_release "$giteaversion/$file" > "$file"
+done
 
 # validate checksum & gpg signature
 sha256sum -c "${binname}.xz.sha256"
-if [[ -z "${ignore_gpg:-}" ]]; then
-  require gpg
-  # try to use curl first, it uses standard tcp 443 port and works better behind strict firewall rules
-  curl -fsSL --connect-timeout 10 "https://keys.openpgp.org/vks/v1/by-fingerprint/7C9E68152594688862D62AF62D9AE806EC1592E2" | gpg --import \
-    || gpg --keyserver keys.openpgp.org --recv 7C9E68152594688862D62AF62D9AE806EC1592E2
-  gpg --verify "${binname}.xz.asc" "${binname}.xz" || { echo 'Signature does not match'; exit 1; }
-fi
+gpgv --keyring "$GITEA_RELEASE_KEYRING" "${binname}.xz.asc" "${binname}.xz"
 rm "${binname}".xz.{sha256,asc}
 
 # unpack binary + make executable

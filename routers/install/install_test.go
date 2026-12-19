@@ -25,6 +25,7 @@ func TestRoutes(t *testing.T) {
 	r.ServeHTTP(w, req)
 	assert.Equal(t, 200, w.Code)
 	assert.Contains(t, w.Body.String(), `class="page-content install"`)
+	assert.NotContains(t, w.Body.String(), "enable_update_checker")
 
 	w = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/no-such", nil)
@@ -60,6 +61,7 @@ func TestFillInstallConfig(t *testing.T) {
 		assert.Equal(t, "TestAppName", cfg.Section("").Key("APP_NAME").String())
 		assert.NotEmpty(t, cfg.Section("oauth2").Key("JWT_SECRET").String())
 		assert.Empty(t, cfg.Section("oauth2").Key("JWT_SECRET_URI").String())
+		assert.False(t, cfg.Section("cron.update_checker").HasKey("ENABLED"))
 	})
 	t.Run("CleanUp", func(t *testing.T) {
 		tmpFile := t.TempDir() + "/test.ini"

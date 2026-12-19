@@ -1589,7 +1589,14 @@ func testOAuth2WellKnown(t *testing.T) {
 }
 
 func addOAuth2Source(t *testing.T, authName string, cfg oauth2.Source) {
-	cfg.Provider = util.IfZero(cfg.Provider, "gitea")
+	if cfg.Provider == "" {
+		cfg.Provider = "gitea"
+		cfg.CustomURLMapping = &oauth2.CustomURLMapping{
+			AuthURL:    "https://login.example.org/login/oauth/authorize",
+			TokenURL:   "https://login.example.org/login/oauth/access_token",
+			ProfileURL: "https://login.example.org/api/v1/user",
+		}
+	}
 	err := auth_model.CreateSource(t.Context(), &auth_model.Source{
 		Type:     auth_model.OAuth2,
 		Name:     authName,

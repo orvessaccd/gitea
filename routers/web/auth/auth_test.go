@@ -16,7 +16,6 @@ import (
 	"gitea.dev/modules/session"
 	"gitea.dev/modules/setting"
 	"gitea.dev/modules/test"
-	"gitea.dev/modules/util"
 	auth_service "gitea.dev/services/auth"
 	"gitea.dev/services/auth/source/oauth2"
 	"gitea.dev/services/contexttest"
@@ -28,7 +27,14 @@ import (
 )
 
 func addOAuth2Source(t *testing.T, authName string, cfg oauth2.Source) {
-	cfg.Provider = util.IfZero(cfg.Provider, "gitea")
+	if cfg.Provider == "" {
+		cfg.Provider = "gitea"
+		cfg.CustomURLMapping = &oauth2.CustomURLMapping{
+			AuthURL:    "https://login.example.org/login/oauth/authorize",
+			TokenURL:   "https://login.example.org/login/oauth/access_token",
+			ProfileURL: "https://login.example.org/api/v1/user",
+		}
+	}
 	err := auth_model.CreateSource(t.Context(), &auth_model.Source{
 		Type:     auth_model.OAuth2,
 		Name:     authName,

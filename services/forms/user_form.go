@@ -48,7 +48,6 @@ type InstallForm struct {
 	RequireSignInView              bool
 	DefaultKeepEmailPrivate        bool
 	DefaultAllowCreateOrganization bool
-	EnableUpdateChecker            bool
 	NoReplyAddress                 string `binding:"TrimSpace"`
 
 	AdminName          string `binding:"TrimSpace;Username;MaxSize(30)" locale:"install.admin_name"`
