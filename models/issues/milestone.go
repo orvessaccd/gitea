@@ -114,9 +114,13 @@ func NewMilestone(ctx context.Context, m *Milestone) (err error) {
 			return err
 		}
 
-		_, err = db.Exec(ctx, "UPDATE `repository` SET num_milestones = num_milestones + 1 WHERE id = ?", m.RepoID)
-		return err
+		return incrementMilestoneCounts(ctx, m.RepoID, 1, util.Iif(m.IsClosed, 1, 0))
 	})
+}
+
+func incrementMilestoneCounts(ctx context.Context, repoID int64, total, closed int) error {
+	_, err := db.Exec(ctx, "UPDATE `repository` SET num_milestones = num_milestones + ?, num_closed_milestones = num_closed_milestones + ? WHERE id = ?", total, closed, repoID)
+	return err
 }
 
 // HasMilestoneByRepoID returns if the milestone exists in the repository.
@@ -337,13 +341,16 @@ func InsertMilestones(ctx context.Context, ms ...*Milestone) (err error) {
 
 	return db.WithTx(ctx, func(ctx context.Context) error {
 		// to return the id, so we should not use batch insert
+		closed := 0
 		for _, m := range ms {
+			if m.IsClosed {
+				closed++
+			}
 			if _, err = db.GetEngine(ctx).NoAutoTime().Insert(m); err != nil {
 				return err
 			}
 		}
 
-		_, err = db.Exec(ctx, "UPDATE `repository` SET num_milestones = num_milestones + ? WHERE id = ?", len(ms), ms[0].RepoID)
-		return err
+		return incrementMilestoneCounts(ctx, ms[0].RepoID, len(ms), closed)
 	})
 }

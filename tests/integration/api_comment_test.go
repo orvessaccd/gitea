@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"testing"
 
 	auth_model "gitea.dev/models/auth"
@@ -123,6 +124,18 @@ func TestAPIComments(t *testing.T) {
 		comments := DecodeJSON(t, resp, []*api.TimelineComment{})
 		expectedCount := unittest.GetCount(t, &issues_model.Comment{IssueID: issue.ID})
 		assert.Len(t, comments, expectedCount)
+
+		for _, page := range []int{1, 2, expectedCount + 1} {
+			req = NewRequestf(t, "GET", "/api/v1/repos/user2/repo1/issues/1/timeline?limit=1&page=%d", page)
+			resp = MakeRequest(t, req, http.StatusOK)
+			assert.Equal(t, strconv.Itoa(expectedCount), resp.Header().Get("X-Total-Count"))
+			entries := DecodeJSON(t, resp, []*api.TimelineComment{})
+			if page > expectedCount {
+				assert.Equal(t, []*api.TimelineComment{}, entries)
+			} else if assert.Len(t, entries, 1) {
+				assert.Equal(t, comments[page-1].ID, entries[0].ID)
+			}
+		}
 
 		req = NewRequest(t, "GET", "/api/v1/repos/user2/repo1/issues/3/timeline?limit=2")
 		resp = MakeRequest(t, req, http.StatusOK)

@@ -324,12 +324,12 @@ func (opts ReleaseListOptions) cond() builder.Cond {
 		cond = cond.And(builder.Eq{"is_prerelease": opts.IsPreRelease.Value()})
 	}
 	if opts.TagFilter != "" {
-		pattern := strings.ToLower(opts.TagFilter)
-		pattern = strings.ReplaceAll(pattern, "\\", "\\\\")
-		pattern = strings.ReplaceAll(pattern, "_", "\\_")
-		pattern = strings.ReplaceAll(pattern, "%", "\\%")
-		pattern = strings.ReplaceAll(pattern, "*", "%")
-		cond = cond.And(builder.Like{"lower_tag_name", pattern})
+		pattern := strings.NewReplacer("!", "!!", "_", "!_", "%", "!%", "*", "%").Replace(strings.ToLower(opts.TagFilter))
+		// Preserve the substring match of builder.Like when neither end is a wildcard.
+		if !strings.HasPrefix(opts.TagFilter, "*") && !strings.HasSuffix(opts.TagFilter, "*") {
+			pattern = "%" + pattern + "%"
+		}
+		cond = cond.And(builder.Expr("lower_tag_name LIKE ? ESCAPE '!'", pattern))
 	}
 	return cond
 }

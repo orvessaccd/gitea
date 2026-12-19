@@ -58,6 +58,15 @@ func TestAPIViewPulls(t *testing.T) {
 	assert.Len(t, pulls, expectedLen)
 
 	assert.Len(t, pulls, 3)
+	t.Run("MultipleMatchingLabels", func(t *testing.T) {
+		req := NewRequest(t, "GET", "/api/v1/repos/user2/repo1/pulls?state=all&labels=1&labels=4").AddTokenAuth(ctx.Token)
+		resp := ctx.Session.MakeRequest(t, req, http.StatusOK)
+		matches := DecodeJSON(t, resp, []*api.PullRequest{})
+		assert.Equal(t, "1", resp.Header().Get("X-Total-Count"))
+		if assert.Len(t, matches, 1) {
+			assert.EqualValues(t, 2, matches[0].Index)
+		}
+	})
 	pull := pulls[0]
 	assert.EqualValues(t, 1, pull.Poster.ID)
 	assert.Len(t, pull.RequestedReviewers, 2)

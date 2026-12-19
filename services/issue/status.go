@@ -5,13 +5,34 @@ package issue
 
 import (
 	"context"
+	"errors"
 
 	"gitea.dev/models/db"
 	issues_model "gitea.dev/models/issues"
 	user_model "gitea.dev/models/user"
 	"gitea.dev/modules/log"
+	api "gitea.dev/modules/structs"
+	"gitea.dev/modules/util"
 	notify_service "gitea.dev/services/notify"
 )
+
+var ErrInvalidState = errors.New("invalid issue state")
+
+func SetState(ctx context.Context, issue *issues_model.Issue, doer *user_model.User, state api.StateType) error {
+	switch state {
+	case api.StateClosed:
+		if !issue.IsClosed {
+			return CloseIssue(ctx, issue, doer, "")
+		}
+	case api.StateOpen:
+		if issue.IsClosed {
+			return ReopenIssue(ctx, issue, doer, "")
+		}
+	default:
+		return util.ErrorWrap(ErrInvalidState, "unknown state: %s", state)
+	}
+	return nil
+}
 
 // CloseIssue close an issue.
 func CloseIssue(ctx context.Context, issue *issues_model.Issue, doer *user_model.User, commitID string) error {
@@ -35,12 +56,12 @@ func CloseIssue(ctx context.Context, issue *issues_model.Issue, doer *user_model
 		return err
 	}
 
-	// after the tx: publishing inside it would announce a change a rollback undoes
-	if stopwatchFinished {
-		notify_service.StopwatchChanged(ctx, doer)
-	}
-
-	notify_service.IssueChangeStatus(ctx, doer, commitID, issue, comment, true)
+	afterEdit(ctx, func(ctx context.Context) {
+		if stopwatchFinished {
+			notify_service.StopwatchChanged(ctx, doer)
+		}
+		notify_service.IssueChangeStatus(ctx, doer, commitID, issue, comment, true)
+	})
 
 	return nil
 }
@@ -53,7 +74,9 @@ func ReopenIssue(ctx context.Context, issue *issues_model.Issue, doer *user_mode
 		return err
 	}
 
-	notify_service.IssueChangeStatus(ctx, doer, commitID, issue, comment, false)
+	afterEdit(ctx, func(ctx context.Context) {
+		notify_service.IssueChangeStatus(ctx, doer, commitID, issue, comment, false)
+	})
 
 	return nil
 }

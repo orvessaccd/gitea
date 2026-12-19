@@ -199,12 +199,14 @@ func addTime(ctx context.Context, user *user_model.User, issue *Issue, amount in
 		created = time.Now()
 	}
 	tt := &TrackedTime{
-		IssueID: issue.ID,
-		UserID:  user.ID,
-		Time:    amount,
-		Created: created,
+		IssueID:     issue.ID,
+		UserID:      user.ID,
+		Time:        amount,
+		Created:     created,
+		CreatedUnix: created.Unix(),
 	}
-	return tt, db.Insert(ctx, tt)
+	_, err := db.GetEngine(ctx).NoAutoTime().Insert(tt)
+	return tt, err
 }
 
 // TotalTimesForEachUser returns the spent time in seconds for each user by an issue

@@ -135,8 +135,10 @@ func ChangeTitle(ctx context.Context, issue *issues_model.Issue, doer *user_mode
 		}
 	}
 
-	notify_service.IssueChangeTitle(ctx, doer, issue, oldTitle)
-	ReviewRequestNotify(ctx, issue, issue.Poster, reviewNotifiers)
+	afterEdit(ctx, func(ctx context.Context) {
+		notify_service.IssueChangeTitle(ctx, doer, issue, oldTitle)
+		ReviewRequestNotify(ctx, issue, issue.Poster, reviewNotifiers)
+	})
 
 	return nil
 }
@@ -157,7 +159,9 @@ func ChangeIssueRef(ctx context.Context, issue *issues_model.Issue, doer *user_m
 		return err
 	}
 
-	notify_service.IssueChangeRef(ctx, doer, issue, oldRef)
+	afterEdit(ctx, func(ctx context.Context) {
+		notify_service.IssueChangeRef(ctx, doer, issue, oldRef)
+	})
 
 	return nil
 }

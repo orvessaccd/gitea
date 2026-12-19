@@ -286,6 +286,20 @@ func testAPIEditIssue(t *testing.T) {
 	title := "new title from api set"
 
 	urlStr := fmt.Sprintf("/api/v1/repos/%s/%s/issues/%d", owner.Name, repoBefore.Name, issueBefore.Index)
+	for _, invalidEdit := range []map[string]any{
+		{"title": title, "due_date": "2026-02-30"},
+		{"title": title, "body": body, "state": issueState, "projects": []int64{unittest.NonexistentID}},
+	} {
+		req := NewRequestWithJSON(t, "PATCH", urlStr, invalidEdit).AddTokenAuth(token)
+		MakeRequest(t, req, http.StatusBadRequest)
+		unchanged := unittest.AssertExistsAndLoadBean(t, &issues_model.Issue{ID: issueBefore.ID})
+		assert.Equal(t, issueBefore.Title, unchanged.Title)
+		assert.Equal(t, issueBefore.Content, unchanged.Content)
+		assert.Equal(t, issueBefore.ContentVersion, unchanged.ContentVersion)
+		assert.Equal(t, issueBefore.IsClosed, unchanged.IsClosed)
+		unittest.AssertNotExistsBean(t, &issues_model.Comment{IssueID: issueBefore.ID, NewTitle: title})
+		unittest.AssertNotExistsBean(t, &issues_model.ContentHistory{IssueID: issueBefore.ID, ContentText: body})
+	}
 	req := NewRequestWithJSON(t, "PATCH", urlStr, api.EditIssueOption{
 		State:          &issueState,
 		RemoveDeadline: &removeDeadline,

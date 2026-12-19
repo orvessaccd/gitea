@@ -150,12 +150,13 @@ func TestRelease_Update(t *testing.T) {
 	release, err = repo_model.GetRelease(t.Context(), repo.ID, "v1.2.1")
 	assert.NoError(t, err)
 	releaseCreatedUnix = release.CreatedUnix
+	assert.Equal(t, fakeNow.Unix(), int64(releaseCreatedUnix))
 	advance()
 	release.Title = "Changed title"
 	assert.NoError(t, UpdateRelease(t.Context(), user, gitRepo, release, nil, nil, nil, ""))
 	release, err = repo_model.GetReleaseByID(t.Context(), release.ID)
 	assert.NoError(t, err)
-	assert.Less(t, int64(releaseCreatedUnix), int64(release.CreatedUnix))
+	assert.Equal(t, releaseCreatedUnix, release.CreatedUnix, "editing preserves the draft creation time")
 	assert.Zero(t, release.PublishedUnix, "a draft is unpublished")
 
 	// Test publishing and withdrawing that draft
@@ -164,11 +165,13 @@ func TestRelease_Update(t *testing.T) {
 	release, err = repo_model.GetReleaseByID(t.Context(), release.ID)
 	assert.NoError(t, err)
 	assert.NotZero(t, release.PublishedUnix, "publishing stamps the publication time")
+	advance()
 	release.IsDraft = true
 	assert.NoError(t, UpdateRelease(t.Context(), user, gitRepo, release, nil, nil, nil, ""))
 	release, err = repo_model.GetReleaseByID(t.Context(), release.ID)
 	assert.NoError(t, err)
 	assert.Zero(t, release.PublishedUnix, "withdrawing unpublishes it again")
+	assert.Equal(t, fakeNow.Unix(), int64(release.CreatedUnix))
 
 	// Test a changed pre-release
 	assert.NoError(t, CreateRelease(t.Context(), gitRepo, &repo_model.Release{

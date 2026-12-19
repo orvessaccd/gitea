@@ -201,6 +201,38 @@ func LoadCommentPushCommits(ctx context.Context, c *issues_model.Comment) error 
 	return nil
 }
 
+// FindTimelineComments filters references before pagination, loading full bodies only for the requested page.
+func FindTimelineComments(ctx context.Context, doer *user_model.User, perm access_model.Permission, issue *issues_model.Issue, opts issues_model.FindCommentsOptions) (issues_model.CommentList, int64, error) {
+	opts.IssueID = issue.ID
+	var entries issues_model.CommentList
+	err := db.GetEngine(ctx).Where(opts.ToConds()).
+		Cols("id", "type", "ref_repo_id", "ref_is_pull", "dependent_issue_id").
+		Asc("created_unix", "id").Find(&entries)
+	if err != nil {
+		return nil, 0, err
+	}
+	entries, err = FilterReadableComments(ctx, doer, perm, issue, entries)
+	if err != nil {
+		return nil, 0, err
+	}
+	total := int64(len(entries))
+	page := util.PaginateSlice(entries, opts.Page, opts.PageSize)
+	if len(page) == 0 {
+		return issues_model.CommentList{}, total, nil
+	}
+	ids := make([]int64, len(page))
+	for i, entry := range page {
+		ids[i] = entry.ID
+	}
+	var comments issues_model.CommentList
+	err = db.GetEngine(ctx).Where(opts.ToConds()).In("id", ids).Asc("created_unix", "id").Find(&comments)
+	if err != nil {
+		return nil, 0, err
+	}
+	comments, err = FilterReadableComments(ctx, doer, perm, issue, comments)
+	return comments, total, err
+}
+
 // FilterReadableComments drops comments pointing at issues or commits doer cannot read and loads RefRepo of the rest
 func FilterReadableComments(ctx context.Context, doer *user_model.User, perm access_model.Permission, issue *issues_model.Issue, comments issues_model.CommentList) (issues_model.CommentList, error) {
 	type refTarget struct {

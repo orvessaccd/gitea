@@ -5,11 +5,13 @@ package integration
 
 import (
 	"net/http"
+	"strconv"
 	"testing"
 
 	auth_model "gitea.dev/models/auth"
 	"gitea.dev/models/unittest"
 	user_model "gitea.dev/models/user"
+	"gitea.dev/modules/setting"
 	api "gitea.dev/modules/structs"
 	"gitea.dev/tests"
 
@@ -128,6 +130,16 @@ func TestAPIReposGitCommitList(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("FileHistoryPagination", func(t *testing.T) {
+		req := NewRequest(t, "GET", "/api/v1/repos/user2/repo16/commits?path=readme.md&limit=1").AddTokenAuth(token)
+		resp := MakeRequest(t, req, http.StatusOK)
+		assert.Len(t, DecodeJSON(t, resp, []api.Commit{}), 3)
+		assert.Equal(t, strconv.Itoa(setting.Git.CommitsRangeSize), resp.Header().Get("X-PerPage"))
+		assert.Equal(t, "1", resp.Header().Get("X-PageCount"))
+		assert.Equal(t, "false", resp.Header().Get("X-HasMore"))
+		assert.NotContains(t, resp.Header().Get("Link"), "rel=\"next\"")
+	})
 }
 
 func TestAPIReposGitCommitListPage2Empty(t *testing.T) {

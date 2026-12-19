@@ -65,6 +65,9 @@ func TestAPIIssuesMilestone(t *testing.T) {
 	assert.Equal(t, "wow", apiMilestone.Title)
 	assert.Equal(t, structs.StateClosed, apiMilestone.State)
 	assert.Nil(t, apiMilestone.Deadline)
+	updatedRepo := unittest.AssertExistsAndLoadBean(t, &repo_model.Repository{ID: repo.ID})
+	assert.Equal(t, repo.NumMilestones+1, updatedRepo.NumMilestones)
+	assert.Equal(t, repo.NumClosedMilestones+2, updatedRepo.NumClosedMilestones)
 
 	req = NewRequest(t, "GET", fmt.Sprintf("/api/v1/repos/%s/%s/milestones?state=%s", owner.Name, repo.Name, "all")).
 		AddTokenAuth(token)

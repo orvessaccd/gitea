@@ -30096,7 +30096,7 @@
       "type": "object",
       "properties": {
         "body": {
-          "description": "The new release notes or description",
+          "description": "The new release notes. Send an empty string to clear them, or omit to keep the current notes.",
           "type": "string",
           "x-go-name": "Note"
         },

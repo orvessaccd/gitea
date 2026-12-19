@@ -199,6 +199,23 @@ func createNewReleaseUsingAPI(t *testing.T, token string, owner *user_model.User
 	return newRelease
 }
 
+func TestAPIEditDraftRelease(t *testing.T) {
+	defer tests.PrepareTestEnv(t)()
+	token := getUserToken(t, "user2", auth_model.AccessTokenScopeWriteRepository)
+	draft := unittest.AssertExistsAndLoadBean(t, &repo_model.Release{ID: 4})
+	edit := func(fields map[string]string) *api.Release {
+		req := NewRequestWithJSON(t, "PATCH", "/api/v1/repos/user2/repo1/releases/4", fields).AddTokenAuth(token)
+		resp := MakeRequest(t, req, http.StatusOK)
+		return DecodeJSON(t, resp, &api.Release{})
+	}
+	assert.Equal(t, "notes", edit(map[string]string{"body": "notes"}).Note)
+	renamed := edit(map[string]string{"name": "Renamed"})
+	assert.Equal(t, "Renamed", renamed.Title)
+	assert.Equal(t, "notes", renamed.Note)
+	assert.EqualValues(t, draft.CreatedUnix, renamed.CreatedAt.Unix())
+	assert.Empty(t, edit(map[string]string{"body": ""}).Note)
+}
+
 func TestAPICreateAndUpdateRelease(t *testing.T) {
 	defer tests.PrepareTestEnv(t)()
 
@@ -233,7 +250,7 @@ func TestAPICreateAndUpdateRelease(t *testing.T) {
 	req = NewRequestWithJSON(t, "PATCH", urlStr, &api.EditReleaseOption{
 		TagName:      release.TagName,
 		Title:        release.Title,
-		Note:         "updated",
+		Note:         new("updated"),
 		IsDraft:      &release.IsDraft,
 		IsPrerelease: &release.IsPrerelease,
 		Target:       release.Target,

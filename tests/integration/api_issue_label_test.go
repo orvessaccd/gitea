@@ -244,6 +244,13 @@ func TestAPIAddIssueLabelsWithSharedRepoAndOrgLabelName(t *testing.T) {
 				apiLabelIDs = append(apiLabelIDs, label.ID)
 			}
 			assert.ElementsMatch(t, []int64{repoLabel.ID, orgOnlyLabel.ID}, apiLabelIDs)
+			for _, names := range []string{orgOnlyLabel.Name, repoLabel.Name + "," + orgOnlyLabel.Name} {
+				req := NewRequestf(t, "GET", "/api/v1/repos/%s/%s/issues?labels=%s", owner.Name, repo.Name, url.QueryEscape(names)).AddTokenAuth(token)
+				resp := MakeRequest(t, req, http.StatusOK)
+				matches := DecodeJSON(t, resp, []*api.Issue{})
+				require.Len(t, matches, 1)
+				assert.Equal(t, issue.ID, matches[0].ID)
+			}
 		})
 	}
 }
