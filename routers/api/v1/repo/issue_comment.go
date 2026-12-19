@@ -168,16 +168,15 @@ func ListIssueCommentsAndTimeline(ctx *context.APIContext) {
 		return
 	}
 
-	opts := &issues_model.FindCommentsOptions{
+	opts := issues_model.FindCommentsOptions{
 		ListOptions:  utils.GetListOptions(ctx),
-		IssueID:      issue.ID,
 		Since:        since,
 		Before:       before,
 		Type:         issues_model.CommentTypeUndefined,
 		ExcludeTypes: []issues_model.CommentType{issues_model.CommentTypeCode},
 	}
 
-	comments, err := issues_model.FindComments(ctx, opts)
+	comments, total, err := issue_service.FindTimelineComments(ctx, ctx.Doer, ctx.Repo.Permission, issue, opts)
 	if err != nil {
 		ctx.APIErrorInternal(err)
 		return
@@ -187,18 +186,15 @@ func ListIssueCommentsAndTimeline(ctx *context.APIContext) {
 		ctx.APIErrorInternal(err)
 		return
 	}
-	if comments, err = issue_service.FilterReadableComments(ctx, ctx.Doer, ctx.Repo.Permission, issue, comments); err != nil {
-		ctx.APIErrorInternal(err)
-		return
-	}
 
-	var apiComments []*api.TimelineComment
+	apiComments := make([]*api.TimelineComment, 0, len(comments))
 	for _, comment := range comments {
 		comment.Issue = issue
 		apiComments = append(apiComments, convert.ToTimelineComment(ctx, issue.Repo, comment, ctx.Doer))
 	}
 
-	ctx.SetTotalCountHeader(int64(len(apiComments)))
+	ctx.SetLinkHeader(total, opts.PageSize)
+	ctx.SetTotalCountHeader(total)
 	ctx.JSON(http.StatusOK, &apiComments)
 }
 

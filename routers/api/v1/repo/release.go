@@ -361,8 +361,8 @@ func EditRelease(ctx *context.APIContext) {
 	if len(form.Title) > 0 {
 		rel.Title = form.Title
 	}
-	if len(form.Note) > 0 {
-		rel.Note = form.Note
+	if form.Note != nil {
+		rel.Note = *form.Note
 	}
 	if form.IsDraft != nil {
 		rel.IsDraft = *form.IsDraft

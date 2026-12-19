@@ -283,6 +283,30 @@ func ClearIssueLabels(ctx *context.APIContext) {
 	ctx.Status(http.StatusNoContent)
 }
 
+// Repository labels take precedence over organization labels with the same name.
+func resolveLabelIDs(ctx *context.APIContext, names []string) ([]int64, error) {
+	ids, err := issues_model.GetLabelIDsInRepoByNames(ctx, ctx.Repo.Repository.ID, names)
+	if err != nil || !ctx.Repo.Owner.IsOrganization() || len(ids) == len(names) {
+		return ids, err
+	}
+	labels, err := issues_model.GetLabelsByIDs(ctx, ids, "name")
+	if err != nil {
+		return nil, err
+	}
+	remaining := container.SetOf(names...)
+	for _, label := range labels {
+		remaining.Remove(label.Name)
+	}
+	if len(remaining) == 0 {
+		return ids, nil
+	}
+	orgIDs, err := issues_model.GetLabelIDsInOrgByNames(ctx, ctx.Repo.Owner.ID, remaining.Values())
+	if err != nil {
+		return nil, err
+	}
+	return append(ids, orgIDs...), nil
+}
+
 func prepareForReplaceOrAdd(ctx *context.APIContext, form api.IssueLabelsOption) (*issues_model.Issue, []*issues_model.Label, error) {
 	issue := getRepoIssueByIndexForDoer(ctx, ctx.PathParamInt64("index"))
 	if issue == nil {
@@ -315,30 +339,11 @@ func prepareForReplaceOrAdd(ctx *context.APIContext, form api.IssueLabelsOption)
 		return nil, nil, errors.New("invalid labels")
 	}
 	if len(labelNames) > 0 {
-		repoLabelIDs, err := issues_model.GetLabelIDsInRepoByNames(ctx, ctx.Repo.Repository.ID, labelNames)
+		var err error
+		labelIDs, err = resolveLabelIDs(ctx, labelNames)
 		if err != nil {
 			ctx.APIErrorInternal(err)
 			return nil, nil, err
-		}
-		labelIDs = append(labelIDs, repoLabelIDs...)
-		if ctx.Repo.Owner.IsOrganization() {
-			repoLabels, err := issues_model.GetLabelsByIDs(ctx, repoLabelIDs, "name")
-			if err != nil {
-				ctx.APIErrorInternal(err)
-				return nil, nil, err
-			}
-			orgLabelNames := container.SetOf(labelNames...)
-			for _, label := range repoLabels {
-				orgLabelNames.Remove(label.Name)
-			}
-			if len(orgLabelNames) > 0 {
-				orgLabelIDs, err := issues_model.GetLabelIDsInOrgByNames(ctx, ctx.Repo.Owner.ID, orgLabelNames.Values())
-				if err != nil {
-					ctx.APIErrorInternal(err)
-					return nil, nil, err
-				}
-				labelIDs = append(labelIDs, orgLabelIDs...)
-			}
 		}
 	}
 

@@ -716,9 +716,8 @@ func EditPullRequest(ctx *context.APIContext) {
 			return
 		}
 
-		state := api.StateType(*form.State)
-		closeOrReopenIssue(ctx, issue, state)
-		if ctx.Written() {
+		if err := issue_service.SetState(ctx, issue, ctx.Doer, api.StateType(*form.State)); err != nil {
+			handleIssueEditError(ctx, err)
 			return
 		}
 	}

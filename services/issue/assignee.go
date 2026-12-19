@@ -151,16 +151,16 @@ func UpdateAssignees(ctx context.Context, issue *issues_model.Issue, oneAssignee
 		return err
 	}
 
-	for _, assignee := range assigneeRemoved {
-		notify_service.IssueChangeAssignee(ctx, doer, issue, assignee, true, assigneeRemovedCommentMap[assignee.ID])
-	}
-
-	for _, assignee := range allNewAssignees {
-		comment := assigneeCommentMap[assignee.ID]
-		if comment != nil {
-			notify_service.IssueChangeAssignee(ctx, doer, issue, assignee, false, comment)
+	afterEdit(ctx, func(ctx context.Context) {
+		for _, assignee := range assigneeRemoved {
+			notify_service.IssueChangeAssignee(ctx, doer, issue, assignee, true, assigneeRemovedCommentMap[assignee.ID])
 		}
-	}
+		for _, assignee := range allNewAssignees {
+			if comment := assigneeCommentMap[assignee.ID]; comment != nil {
+				notify_service.IssueChangeAssignee(ctx, doer, issue, assignee, false, comment)
+			}
+		}
+	})
 
 	return nil
 }

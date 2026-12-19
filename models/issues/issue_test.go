@@ -301,6 +301,20 @@ func TestIssue_ClearLabels(t *testing.T) {
 	}
 }
 
+func TestFarthestDueDateWithUndatedMilestone(t *testing.T) {
+	require.NoError(t, unittest.PrepareTestDatabase())
+	m := &issues_model.Milestone{RepoID: 1, Name: "No deadline"}
+	require.NoError(t, issues_model.NewMilestone(t.Context(), m))
+	first := &issues_model.Issue{ID: 1, DeadlineUnix: 100}
+	later := &issues_model.Issue{ID: 5, DeadlineUnix: 200, MilestoneID: m.ID}
+	for _, issue := range []*issues_model.Issue{first, later} {
+		require.NoError(t, issues_model.UpdateIssueCols(t.Context(), issue, "deadline_unix", "milestone_id"))
+	}
+	ids, _, err := issues_model.IssueIDs(t.Context(), &issues_model.IssuesOptions{IssueIDs: []int64{first.ID, later.ID}, SortType: "farduedate"})
+	require.NoError(t, err)
+	assert.Equal(t, []int64{later.ID, first.ID}, ids)
+}
+
 func TestUpdateIssueCols(t *testing.T) {
 	assert.NoError(t, unittest.PrepareTestDatabase())
 	issue := unittest.AssertExistsAndLoadBean(t, &issues_model.Issue{})

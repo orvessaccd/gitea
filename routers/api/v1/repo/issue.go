@@ -332,7 +332,7 @@ func ListIssues(ctx *context.APIContext) {
 
 	var labelIDs []int64
 	if labelsParam := ctx.FormTrim("labels"); labelsParam != "" {
-		labelIDs, err = issues_model.GetLabelIDsInRepoByNames(ctx, ctx.Repo.Repository.ID, strings.Split(labelsParam, ","))
+		labelIDs, err = resolveLabelIDs(ctx, strings.Split(labelsParam, ","))
 		if err != nil {
 			ctx.APIErrorInternal(err)
 			return
@@ -680,123 +680,32 @@ func EditIssue(ctx *context.APIContext) {
 		return
 	}
 
-	// Fail fast: if content_version is provided and already stale, reject
-	// before any mutations. The DB-level check in ChangeContent still
-	// handles concurrent requests.
-	// TODO: wrap all mutations in a transaction to fully prevent partial writes.
 	if form.ContentVersion != nil && *form.ContentVersion != issue.ContentVersion {
 		ctx.APIError(http.StatusConflict, issues_model.ErrIssueAlreadyChanged.Error())
 		return
 	}
 
-	if len(form.Title) > 0 {
-		err = issue_service.ChangeTitle(ctx, issue, ctx.Doer, form.Title)
-		if err != nil {
-			ctx.APIErrorInternal(err)
+	deadline := issue.DeadlineUnix
+	if canWrite {
+		if _, err := common.ApplyAPIDeadlineTimestamp(&deadline, form.Deadline, form.RemoveDeadline); err != nil {
+			ctx.APIErrorAuto(err)
 			return
 		}
 	}
-	if form.Body != nil {
-		contentVersion := issue.ContentVersion
-		if form.ContentVersion != nil {
-			contentVersion = *form.ContentVersion
-		}
-		err = issue_service.ChangeContent(ctx, issue, ctx.Doer, *form.Body, contentVersion)
-		if err != nil {
-			if errors.Is(err, issues_model.ErrIssueAlreadyChanged) {
-				ctx.APIError(http.StatusConflict, err.Error())
-				return
-			}
-
+	if form.State != nil && issue.IsPull {
+		if err := issue.LoadPullRequest(ctx); err != nil {
 			ctx.APIErrorInternal(err)
 			return
 		}
-	}
-	if form.Ref != nil {
-		err = issue_service.ChangeIssueRef(ctx, issue, ctx.Doer, *form.Ref)
-		if err != nil {
-			ctx.APIErrorInternal(err)
+		if issue.PullRequest.HasMerged {
+			ctx.APIError(http.StatusPreconditionFailed, "cannot change state of this pull request, it was already merged")
 			return
 		}
 	}
 
-	// Update or remove the deadline, only if set and allowed
-	if canWrite && !editIssueDeadline(ctx, issue, form.Deadline, form.RemoveDeadline) {
+	if err := issue_service.EditIssue(ctx, issue, ctx.Doer, form, canWrite, deadline); err != nil {
+		handleIssueEditError(ctx, err)
 		return
-	}
-
-	// Add/delete assignees
-
-	// Deleting is done the GitHub way (quote from their api documentation):
-	// https://developer.github.com/v3/issues/#edit-an-issue
-	// "assignees" (array): Logins for Users to assign to this issue.
-	// Pass one or more user logins to replace the set of assignees on this Issue.
-	// Send an empty array ([]) to clear all assignees from the Issue.
-
-	if canWrite && (form.Assignees != nil || form.Assignee != nil) {
-		oneAssignee := ""
-		if form.Assignee != nil {
-			oneAssignee = *form.Assignee
-		}
-
-		err = issue_service.UpdateAssignees(ctx, issue, oneAssignee, form.Assignees, ctx.Doer)
-		if err != nil {
-			if errors.Is(err, user_model.ErrBlockedUser) {
-				ctx.APIError(http.StatusForbidden, err.Error())
-			} else {
-				ctx.APIErrorInternal(err)
-			}
-			return
-		}
-	}
-
-	if canWrite && form.Milestone != nil &&
-		issue.MilestoneID != *form.Milestone {
-		oldMilestoneID := issue.MilestoneID
-		issue.MilestoneID = *form.Milestone
-		if issue.MilestoneID > 0 {
-			issue.Milestone, err = issues_model.GetMilestoneByRepoID(ctx, ctx.Repo.Repository.ID, *form.Milestone)
-			if err != nil {
-				ctx.APIErrorInternal(err)
-				return
-			}
-		} else {
-			issue.Milestone = nil
-		}
-		if err = issue_service.ChangeMilestoneAssign(ctx, issue, ctx.Doer, oldMilestoneID); err != nil {
-			ctx.APIErrorInternal(err)
-			return
-		}
-	}
-	if form.State != nil {
-		if issue.IsPull {
-			if err := issue.LoadPullRequest(ctx); err != nil {
-				ctx.APIErrorInternal(err)
-				return
-			}
-			if issue.PullRequest.HasMerged {
-				ctx.APIError(http.StatusPreconditionFailed, "cannot change state of this pull request, it was already merged")
-				return
-			}
-		}
-
-		state := api.StateType(*form.State)
-		closeOrReopenIssue(ctx, issue, state)
-		if ctx.Written() {
-			return
-		}
-	}
-
-	// Update projects if provided
-	if canWrite && form.Projects != nil {
-		if err := issue_service.AssignOrRemoveProjects(ctx, issue, ctx.Doer, *form.Projects); err != nil {
-			if errors.Is(err, util.ErrPermissionDenied) || errors.Is(err, util.ErrNotExist) {
-				ctx.APIError(http.StatusBadRequest, err.Error())
-			} else {
-				ctx.APIErrorInternal(err)
-			}
-			return
-		}
 	}
 
 	// Refetch from database to assign some automatic values
@@ -930,26 +839,16 @@ func UpdateIssueDeadline(ctx *context.APIContext) {
 	ctx.JSON(http.StatusCreated, api.IssueDeadline{Deadline: issue.DeadlineUnix.AsTimePtr()})
 }
 
-func closeOrReopenIssue(ctx *context.APIContext, issue *issues_model.Issue, state api.StateType) {
-	if state != api.StateOpen && state != api.StateClosed {
-		ctx.APIError(http.StatusPreconditionFailed, fmt.Sprintf("unknown state: %s", state))
-		return
-	}
-
-	if state == api.StateClosed && !issue.IsClosed {
-		if err := issue_service.CloseIssue(ctx, issue, ctx.Doer, ""); err != nil {
-			if issues_model.IsErrDependenciesLeft(err) {
-				ctx.APIError(http.StatusPreconditionFailed, "cannot close this issue or pull request because it still has open dependencies")
-				return
-			}
-			ctx.APIErrorInternal(err)
-			return
-		}
-	} else if state == api.StateOpen && issue.IsClosed {
-		if err := issue_service.ReopenIssue(ctx, issue, ctx.Doer, ""); err != nil {
-			ctx.APIErrorInternal(err)
-			return
-		}
+func handleIssueEditError(ctx *context.APIContext, err error) {
+	switch {
+	case errors.Is(err, issues_model.ErrIssueAlreadyChanged):
+		ctx.APIError(http.StatusConflict, err.Error())
+	case errors.Is(err, issue_service.ErrInvalidState):
+		ctx.APIError(http.StatusPreconditionFailed, err.Error())
+	case issues_model.IsErrDependenciesLeft(err):
+		ctx.APIError(http.StatusPreconditionFailed, "cannot close this issue or pull request because it still has open dependencies")
+	default:
+		ctx.APIErrorAuto(err)
 	}
 }
 

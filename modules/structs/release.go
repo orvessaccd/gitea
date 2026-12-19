@@ -80,8 +80,8 @@ type EditReleaseOption struct {
 	Target string `json:"target_commitish"`
 	// The new display title of the release
 	Title string `json:"name"`
-	// The new release notes or description
-	Note string `json:"body"`
+	// The new release notes. Send an empty string to clear them, or omit to keep the current notes.
+	Note *string `json:"body,omitempty"`
 	// Whether to change the draft status
 	IsDraft *bool `json:"draft"`
 	// Whether to change the prerelease status

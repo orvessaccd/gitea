@@ -286,11 +286,13 @@ func TestMigrate_InsertMilestones(t *testing.T) {
 		RepoID: repo.ID,
 		Name:   name,
 	}
-	err := issues_model.InsertMilestones(t.Context(), ms)
+	closed := &issues_model.Milestone{RepoID: repo.ID, Name: "Closed", IsClosed: true}
+	err := issues_model.InsertMilestones(t.Context(), ms, closed)
 	assert.NoError(t, err)
 	unittest.AssertExistsAndLoadBean(t, ms)
 	repoModified := unittest.AssertExistsAndLoadBean(t, &repo_model.Repository{ID: repo.ID})
-	assert.Equal(t, repo.NumMilestones+1, repoModified.NumMilestones)
+	assert.Equal(t, repo.NumMilestones+2, repoModified.NumMilestones)
+	assert.Equal(t, repo.NumClosedMilestones+1, repoModified.NumClosedMilestones)
 
 	unittest.CheckConsistencyFor(t, &issues_model.Milestone{})
 }

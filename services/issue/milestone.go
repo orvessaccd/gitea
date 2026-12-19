@@ -75,6 +75,8 @@ func ChangeMilestoneAssign(ctx context.Context, issue *issues_model.Issue, doer 
 		return err
 	}
 
-	notify_service.IssueChangeMilestone(ctx, doer, issue, oldMilestoneID)
+	afterEdit(ctx, func(ctx context.Context) {
+		notify_service.IssueChangeMilestone(ctx, doer, issue, oldMilestoneID)
+	})
 	return nil
 }

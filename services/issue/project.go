@@ -16,6 +16,8 @@ func AssignOrRemoveProjects(ctx context.Context, issue *issues_model.Issue, doer
 	if err != nil {
 		return err
 	}
-	notify_service.IssueChangeProjects(ctx, doer, issue, added, removed)
+	afterEdit(ctx, func(ctx context.Context) {
+		notify_service.IssueChangeProjects(ctx, doer, issue, added, removed)
+	})
 	return nil
 }

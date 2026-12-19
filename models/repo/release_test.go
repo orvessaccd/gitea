@@ -11,7 +11,25 @@ import (
 	"gitea.dev/modules/util"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
+
+func TestReleaseTagFilterLiteralCharacters(t *testing.T) {
+	require.NoError(t, unittest.PrepareTestDatabase())
+	for _, tag := range []string{"v2_rc1", "v2%rc1", "v2!rc1", "v2Xrc1"} {
+		require.NoError(t, db.Insert(t.Context(), &Release{RepoID: 1, TagName: tag, LowerTagName: tag}))
+	}
+	for filter, want := range map[string]string{"v2_rc1": "v2_rc1", "v2_*": "v2_rc1", "v2%*": "v2%rc1", "v2!*": "v2!rc1"} {
+		opts := ReleaseListOptions{RepoID: 1, TagFilter: filter}
+		releases, err := FindReleaseList(t.Context(), opts)
+		require.NoError(t, err)
+		require.Len(t, releases, 1, filter)
+		assert.Equal(t, want, releases[0].TagName)
+		total, err := CountReleaseList(t.Context(), opts)
+		require.NoError(t, err)
+		assert.EqualValues(t, 1, total)
+	}
+}
 
 func TestMigrate_InsertReleases(t *testing.T) {
 	assert.NoError(t, unittest.PrepareTestDatabase())

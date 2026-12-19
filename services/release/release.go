@@ -310,6 +310,9 @@ func UpdateRelease(ctx context.Context, doer *user_model.User, gitRepo *git.Repo
 	isConvertedFromTag := oldRelease.IsTag && !rel.IsTag
 	// a zero PublishedUnix means "draft", so withdrawing a release has to clear it again
 	if rel.IsDraft {
+		if oldRelease.IsDraft {
+			rel.CreatedUnix = oldRelease.CreatedUnix
+		}
 		rel.PublishedUnix = 0
 	} else if isConvertedFromTag || oldRelease.IsDraft {
 		rel.PublishedUnix = timeutil.TimeStampNow()

@@ -185,12 +185,12 @@ func GetAllCommits(ctx *context.APIContext) {
 		listOptions.Page = 1
 	}
 
-	if listOptions.PageSize > setting.Git.CommitsRangeSize {
+	path := ctx.FormString("path")
+	if path != "" || listOptions.PageSize > setting.Git.CommitsRangeSize {
 		listOptions.PageSize = setting.Git.CommitsRangeSize
 	}
 
 	sha := ctx.FormString("sha")
-	path := ctx.FormString("path")
 	not := ctx.FormString("not")
 	if !git.IsValidRevision(sha) || !git.IsValidRevision(not) {
 		ctx.APIErrorNotFound()
