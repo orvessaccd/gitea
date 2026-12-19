@@ -10,7 +10,9 @@ import (
 	"runtime"
 
 	"gitea.dev/models"
+	actions_model "gitea.dev/models/actions"
 	authmodel "gitea.dev/models/auth"
+	enterprise_model "gitea.dev/models/enterprise"
 	"gitea.dev/modules/cache"
 	"gitea.dev/modules/git"
 	"gitea.dev/modules/git/gitcmd"
@@ -36,6 +38,7 @@ import (
 	"gitea.dev/services/auth"
 	"gitea.dev/services/auth/source/oauth2"
 	"gitea.dev/services/automerge"
+	context_service "gitea.dev/services/context"
 	"gitea.dev/services/cron"
 	feed_service "gitea.dev/services/feed"
 	gitproxy_service "gitea.dev/services/gitproxy"
@@ -48,6 +51,7 @@ import (
 	"gitea.dev/services/oauth2_provider"
 	packages_spec "gitea.dev/services/packages/pkgspec"
 	pull_service "gitea.dev/services/pull"
+	quota_service "gitea.dev/services/quota"
 	release_service "gitea.dev/services/release"
 	repo_service "gitea.dev/services/repository"
 	"gitea.dev/services/task"
@@ -138,6 +142,11 @@ func InitWebInstalled(ctx context.Context) {
 	mustInit(release_service.Init)
 
 	mustInitCtx(ctx, models.Init)
+	mustInitCtx(ctx, enterprise_model.DetectWebPrefix)
+	if setting.Actions.Enabled {
+		mustInitCtx(ctx, actions_model.InitExecutionHistory)
+	}
+	mustInit(quota_service.InitTraffic)
 	mustInitCtx(ctx, authmodel.Init)
 	mustInitCtx(ctx, repo_service.Init)
 	mustInit(packages_spec.InitManager)
@@ -175,6 +184,7 @@ func InitWebInstalled(ctx context.Context) {
 func NormalRoutes() *web.Router {
 	r := web.NewRouter()
 	r.BeforeRouting(common.ProtocolMiddlewares()...)
+	r.BeforeRouting(context_service.Traffic())
 
 	r.AfterRouting(common.MaintenanceModeHandler())
 

@@ -1,0 +1,57 @@
+<div class="ui attached table segment usage-summary tw-overflow-x-auto">
+	<table class="ui very basic table unstackable">
+		<thead class="not-mobile">
+			<tr>
+				<th>{{ctx.Locale.Tr "usage.resource"}}</th>
+				<th>{{ctx.Locale.Tr "usage.used"}}</th>
+				<th>{{ctx.Locale.Tr "usage.limit"}}</th>
+				<th>{{ctx.Locale.Tr "usage.reserved"}}</th>
+				<th>{{ctx.Locale.Tr "usage.available"}}</th>
+			</tr>
+		</thead>
+		<tbody>
+			{{range .Rows}}
+				<tr{{if eq $.Active .Resource}} class="active"{{end}}>
+					<td>
+						<div class="flex-left-right tw-flex-wrap tw-gap-1 usage-summary-title">
+							<a href="{{QueryBuild $.URL "tab" "summary" "resource" .Resource "month" $.Month "group" $.Group}}#usage-overview">{{ctx.Locale.Tr (print "usage.resource." .Resource)}}</a>
+							<span class="only-mobile tw-break-anywhere">
+								{{if .Unmeasured}}{{ctx.Locale.Tr "usage.unmeasured"}}{{else}}<strong data-tooltip-content="{{.UsedExact}}">{{.Used}}</strong>{{end}}
+								{{if .Limited}} / <span data-tooltip-content="{{.LimitExact}}">{{.Limit}}</span>{{else if .Mode}} / {{ctx.Locale.Tr (print "usage.mode." .Mode)}}{{end}}
+							</span>
+						</div>
+						{{if .Percent}}
+							<div class="flex-text-block tw-mt-1 text small">
+								<progress class="tw-w-24 tw-grow tw-min-w-0" value="{{.Progress}}" max="100" aria-label="{{ctx.Locale.Tr (print "usage.resource." .Resource)}}"></progress>
+								<span class="{{if .Blocked}}tw-text-red{{end}}">{{.Percent}}</span>
+							</div>
+						{{end}}
+						<div class="only-mobile flex-text-block tw-flex-wrap tw-mt-1 text small muted">
+							{{if .HasRaw}}<span>{{ctx.Locale.Tr "usage.actual" .Raw}}</span>{{end}}
+							{{if .Limited}}<span>{{ctx.Locale.Tr (print "usage.mode." .Mode)}}</span>{{end}}
+							{{if not .Unmeasured}}<span data-tooltip-content="{{.ReservedExact}}">{{ctx.Locale.Tr "usage.reserved"}} {{.Reserved}}</span>{{end}}
+							{{if .Remaining}}<span class="{{if .Blocked}}tw-text-red{{end}}" data-tooltip-content="{{.RemainingExact}}">{{ctx.Locale.Tr "usage.available"}} {{.Remaining}}</span>{{end}}
+							{{if .HasShared}}<span data-tooltip-content="{{.SharedExact}}">{{ctx.Locale.Tr "usage.shared_left" .Shared}}</span>{{end}}
+						</div>
+						{{template "usage/item_limits" .}}
+					</td>
+					<td class="not-mobile usage-value">
+						{{if .Unmeasured}}{{ctx.Locale.Tr "usage.unmeasured"}}{{else}}<span data-tooltip-content="{{.UsedExact}}">{{.Used}}</span>{{end}}
+						{{if .HasRaw}}<div class="text small muted">{{ctx.Locale.Tr "usage.actual" .Raw}}</div>{{end}}
+					</td>
+					<td class="not-mobile usage-value">
+						{{if .Limited}}
+							<span data-tooltip-content="{{.LimitExact}}">{{.Limit}}</span>
+							<div class="text small muted">{{ctx.Locale.Tr (print "usage.mode." .Mode)}}</div>
+						{{else if .Mode}}{{ctx.Locale.Tr (print "usage.mode." .Mode)}}{{else}}—{{end}}
+					</td>
+					<td class="not-mobile usage-value"{{if .ReservedExact}} data-tooltip-content="{{.ReservedExact}}"{{end}}>{{.Reserved}}</td>
+					<td class="not-mobile usage-value {{if .Blocked}}tw-text-red{{end}}">
+						{{if .Remaining}}<span data-tooltip-content="{{.RemainingExact}}">{{.Remaining}}</span>{{else}}—{{end}}
+						{{if .HasShared}}<div class="text small muted" data-tooltip-content="{{.SharedExact}}">{{ctx.Locale.Tr "usage.shared_left" .Shared}}</div>{{end}}
+					</td>
+				</tr>
+			{{end}}
+		</tbody>
+	</table>
+</div>

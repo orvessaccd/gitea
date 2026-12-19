@@ -1,0 +1,89 @@
+{{if or .Keyword .SelectedFilter .Members}}
+	{{template "enterprise/members_search" .}}
+{{end}}
+<div class="ui attached segment">
+	<div class="flex-divided-list items-with-main">
+		{{range .Members}}
+			<div class="item tw-items-center">
+				<div class="item-leading">
+					<a href="{{.User.HomeLink}}">{{ctx.AvatarUtils.Avatar .User 32}}</a>
+				</div>
+				<div class="item-main">
+					<div class="item-header tw-items-center">
+						<div class="item-title">
+							{{template "shared/user/name" .User}}
+							{{if or (not .User.IsActive) .User.ProhibitLogin}}
+								<span class="ui basic orange small label">{{ctx.Locale.Tr "enterprise.people.disabled"}}</span>
+							{{else if eq $.SignedUser.ID .UserID}}
+								<span class="ui basic small label">{{ctx.Locale.Tr "enterprise.people.you"}}</span>
+							{{end}}
+							{{if $.Team}}
+								<span class="ui basic small label">{{ctx.Locale.Tr "enterprise.people.enterprise_role" (ctx.Locale.Tr (printf "enterprise.access.%s" .Role))}}</span>
+							{{else if or (not $.OwnsEnterprise) $.Enterprise.Suspended (eq .Role "owner")}}
+								<span class="ui basic small label">{{ctx.Locale.Tr (printf "enterprise.access.%s" .Role)}}</span>
+							{{else}}
+								{{$role := ctx.Locale.Tr (printf "enterprise.access.%s" .Role)}}
+								<button type="button" class="ui basic tiny button show-modal" data-modal="#enterprise-role"
+									data-tooltip-content="{{ctx.Locale.Tr "enterprise.people.edit_role"}}"
+									data-modal-form.url="{{$.Enterprise.Link}}/members/{{.UserID}}/role"
+									data-modal-account="{{.User.Name}}" data-modal-current-role="{{$role}}"
+									data-modal-role-member.checked="{{eq .Role "member"}}"
+									data-modal-role-security.checked="{{eq .Role "security"}}"
+									data-modal-role-admin.checked="{{eq .Role "admin"}}">
+									{{$role}} {{svg "octicon-pencil" 12}}
+								</button>
+							{{end}}
+						</div>
+						{{if $.Team}}
+							{{if $.CanManageEnterprise}}
+								<button type="button" class="ui basic red tiny button link-action" data-url="{{$.Enterprise.Link}}/teams/{{$.Team.ID}}/members/{{.UserID}}/remove" data-modal-confirm="{{ctx.Locale.Tr "enterprise.people.remove_team_prompt" .User.Name $.Team.Name}}">{{ctx.Locale.Tr "enterprise.people.remove_team"}}</button>
+							{{end}}
+						{{else if and (ne .Role "owner") (or (eq $.SignedUser.ID .UserID) $.OwnsEnterprise (and $.CanManageEnterprise (eq .Role "member")))}}
+							{{$remove := printf "%s/members/%d/remove" $.Enterprise.Link .UserID}}
+							<a class="ui basic tiny button" href="{{QueryBuild $remove "from" (Iif (ne $.PeopleSource "members") $.PeopleSource)}}" data-tooltip-content="{{ctx.Locale.Tr "enterprise.members.review_access"}}">
+								{{if eq $.SignedUser.ID .UserID}}{{ctx.Locale.Tr "enterprise.people.leave_enterprise"}}{{else}}{{ctx.Locale.Tr "enterprise.people.remove_enterprise"}}{{end}}
+								{{svg "octicon-chevron-right" 14}}
+							</a>
+						{{end}}
+					</div>
+					{{if .Teams}}
+						<div class="item-body">
+							{{svg "octicon-people" 14}}
+							{{range .Teams}}
+								<a href="{{$.Enterprise.Link}}/teams/{{.ID}}?from={{$.PeopleSource}}" class="muted tw-break-anywhere">{{.Name}}</a>
+							{{end}}
+						</div>
+					{{else if .MemberTeams.Total}}
+						<div class="item-body">
+							<a class="flex-text-inline" href="{{QueryBuild (printf "%s/teams" $.Enterprise.Link) "member" .UserID "from" $.PeopleSource}}">
+								{{svg "octicon-people" 14}} {{ctx.Locale.Tr "enterprise.people.all_teams" .MemberTeams.Total}}
+							</a>
+						</div>
+					{{end}}
+				</div>
+			</div>
+		{{else}}
+			<div class="item">{{if or .Keyword .SelectedFilter}}{{ctx.Locale.Tr "search.no_results"}}{{else}}{{ctx.Locale.Tr "org.teams.members.none"}}{{end}}</div>
+		{{end}}
+	</div>
+</div>
+{{template "base/paginate" .}}
+{{if and (not .Team) .OwnsEnterprise (not .Enterprise.Suspended) .Members}}
+	<dialog class="modal-dialog" id="enterprise-role">
+		<div class="header">
+			{{ctx.Locale.Tr "enterprise.people.edit_role"}}
+			<button type="button" class="close-modal"></button>
+		</div>
+		<form class="ui form form-fetch-action" method="post">
+			<div class="content">
+				<p class="flex-text-block tw-flex-wrap tw-break-anywhere">
+					{{template "enterprise/avatar" .Enterprise}} {{.Enterprise.Name}}
+					{{svg "octicon-chevron-right" 14}} <strong class="account"></strong>
+					<span class="ui small basic label">{{ctx.Locale.Tr "enterprise.people.current"}} <span class="current-role"></span></span>
+				</p>
+				{{template "enterprise/members_roles" dict "Roles" .AssignableRoles "Prefix" "role"}}
+			</div>
+			{{template "base/modal_actions_confirm" dict "ModalButtonTypes" "confirm" "ModalButtonOkText" (ctx.Locale.Tr "enterprise.people.save_role")}}
+		</form>
+	</dialog>
+{{end}}

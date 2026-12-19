@@ -16,6 +16,7 @@ import (
 
 	"gitea.dev/models/db"
 	packages_model "gitea.dev/models/packages"
+	"gitea.dev/models/quota"
 	repo_model "gitea.dev/models/repo"
 	user_model "gitea.dev/models/user"
 	"gitea.dev/modules/globallock"
@@ -25,13 +26,14 @@ import (
 	packages_module "gitea.dev/modules/packages"
 	"gitea.dev/modules/setting"
 	"gitea.dev/modules/storage"
+	context_service "gitea.dev/services/context"
 	notify_service "gitea.dev/services/notify"
 )
 
 var (
 	ErrQuotaTypeSize   = errors.New("maximum allowed package type size exceeded")
-	ErrQuotaTotalSize  = errors.New("maximum allowed package storage quota exceeded")
-	ErrQuotaTotalCount = errors.New("maximum allowed package count exceeded")
+	ErrQuotaTotalSize  = packages_model.ErrQuotaTotalSize
+	ErrQuotaTotalCount = packages_model.ErrQuotaTotalCount
 )
 
 type Specialization interface {
@@ -219,7 +221,7 @@ func AddFileToExistingPackage(ctx context.Context, pvi *PackageInfo, pfci *Packa
 // This method skips quota checks and should only be used for system-managed packages.
 func AddFileToPackageVersionInternal(ctx context.Context, pv *packages_model.PackageVersion, pfci *PackageFileCreationInfo) (*packages_model.PackageFile, error) {
 	return addFileToPackageWrapper(ctx, func(ctx context.Context) (*packages_model.PackageFile, *packages_model.PackageBlob, bool, error) {
-		return addFileToPackageVersionUnchecked(ctx, pv, pfci)
+		return addFileToPackageVersionUnchecked(ctx, pv, pfci, NewPackageBlob(pfci.Data))
 	})
 }
 
@@ -307,13 +309,21 @@ func addFileToPackageVersion(ctx context.Context, pv *packages_model.PackageVers
 		return nil, nil, false, err
 	}
 
-	return addFileToPackageVersionUnchecked(ctx, pv, pfci)
+	blob := NewPackageBlob(pfci.Data)
+	// A replacement may free the previous blob's last reference. Its final
+	// transaction checks the net growth after removing that reference.
+	if !pfci.OverwriteExisting && !pv.IsInternal {
+		if err := packages_model.CheckBlobGrowth(ctx, pvi.Owner.ID, blob); err != nil {
+			return nil, nil, false, err
+		}
+	}
+	return addFileToPackageVersionUnchecked(ctx, pv, pfci, blob)
 }
 
-func addFileToPackageVersionUnchecked(ctx context.Context, pv *packages_model.PackageVersion, pfci *PackageFileCreationInfo) (_ *packages_model.PackageFile, _ *packages_model.PackageBlob, created bool, _ error) {
+func addFileToPackageVersionUnchecked(ctx context.Context, pv *packages_model.PackageVersion, pfci *PackageFileCreationInfo, blob *packages_model.PackageBlob) (_ *packages_model.PackageFile, _ *packages_model.PackageBlob, created bool, _ error) {
 	log.Trace("Adding package file: %v, %s", pv.ID, pfci.Filename)
 
-	pb, exists, err := GetOrSavePackageBlob(ctx, packages_module.NewContentStore(), NewPackageBlob(pfci.Data), pfci.Data)
+	pb, exists, err := GetOrSavePackageBlob(ctx, packages_module.NewContentStore(), blob, pfci.Data)
 	if err != nil {
 		return nil, nil, false, err
 	}
@@ -346,7 +356,7 @@ func addFileToPackageVersionUnchecked(ctx context.Context, pv *packages_model.Pa
 		CompositeKey: pfci.CompositeKey,
 		IsLead:       pfci.IsLead,
 	}
-	if pf, err = packages_model.TryInsertFile(ctx, pf); err != nil {
+	if pf, err = packages_model.TryInsertFileForActor(ctx, pf, packageActorID(pfci.Creator)); err != nil {
 		if err != packages_model.ErrDuplicatePackageFile {
 			log.Error("Error inserting package file: %v", err)
 		}
@@ -390,6 +400,14 @@ func CheckCountQuotaExceeded(ctx context.Context, doer, owner *user_model.User) 
 // CheckSizeQuotaExceeded checks if the upload size is bigger than the allowed size
 // The check is skipped if the doer is an admin.
 func CheckSizeQuotaExceeded(ctx context.Context, doer, owner *user_model.User, packageType packages_model.Type, uploadSize int64) error {
+	if uploadSize >= 0 {
+		if err := quota.CheckItem(ctx, owner.ID, "package_bytes", uploadSize); err != nil {
+			if errors.Is(err, quota.ErrExceeded) {
+				return ErrQuotaTotalSize
+			}
+			return err
+		}
+	}
 	if doer.IsAdmin {
 		return nil
 	}
@@ -529,7 +547,7 @@ func RemovePackageVersion(ctx context.Context, doer *user_model.User, pv *packag
 	// If there are no more versions for the package, the same task removes that as well.
 	if err := db.WithTx(ctx, func(ctx context.Context) error {
 		log.Trace("Deleting package: %v", pv.ID)
-		return DeletePackageVersionAndReferences(ctx, pv)
+		return removeVersionForActor(ctx, pv, packageActorID(doer))
 	}); err != nil {
 		return err
 	}
@@ -563,7 +581,7 @@ func RemovePackageFileAndVersionIfUnreferenced(ctx context.Context, doer *user_m
 				return err
 			}
 
-			if err := DeletePackageVersionAndReferences(ctx, pv); err != nil {
+			if err := removeVersionForActor(ctx, pv, packageActorID(doer)); err != nil {
 				return err
 			}
 		}
@@ -582,6 +600,45 @@ func RemovePackageFileAndVersionIfUnreferenced(ctx context.Context, doer *user_m
 
 // DeletePackageVersionAndReferences deletes the package version and its properties and files
 func DeletePackageVersionAndReferences(ctx context.Context, pv *packages_model.PackageVersion) error {
+	return removeVersionForActor(ctx, pv, 0)
+}
+
+func packageActorID(user *user_model.User) int64 {
+	if user == nil {
+		return 0
+	}
+	return max(0, user.ID)
+}
+
+func removeVersionForActor(ctx context.Context, pv *packages_model.PackageVersion, actorID int64) error {
+	return db.WithTx(ctx, func(ctx context.Context) error {
+		p, err := packages_model.GetPackageByID(ctx, pv.PackageID)
+		if err != nil {
+			return err
+		}
+		if err := quota.LockInventory(ctx, p.OwnerID); err != nil {
+			return err
+		}
+		var blobs []int64
+		if err := db.GetEngine(ctx).Table("package_file").Distinct("blob_id").Where("version_id = ?", pv.ID).Limit(2).Find(&blobs); err != nil {
+			return err
+		}
+		if err := deletePackageVersionAndReferences(ctx, pv); err != nil {
+			return err
+		}
+		origin := quota.Event{OwnerID: p.OwnerID, ActorID: actorID, Source: "packages:version-delete", ObjectKind: "package_version", ObjectID: pv.ID}
+		if err := quota.RefreshInventoryFor(ctx, origin, false, "package_count"); err != nil {
+			return err
+		}
+		origin = quota.Event{OwnerID: p.OwnerID, ActorID: actorID, Source: "packages:delete"}
+		if len(blobs) == 1 {
+			origin.ObjectKind, origin.ObjectID = "package_blob", blobs[0]
+		}
+		return quota.RefreshInventoryFor(ctx, origin, false, "package_bytes")
+	})
+}
+
+func deletePackageVersionAndReferences(ctx context.Context, pv *packages_model.PackageVersion) error {
 	if err := packages_model.DeleteAllProperties(ctx, packages_model.PropertyTypeVersion, pv.ID); err != nil {
 		return err
 	}
@@ -656,7 +713,7 @@ func OpenBlobForDownload(ctx context.Context, pf *packages_model.PackageFile, pb
 	var u *url.URL
 	var err error
 
-	if cs.ShouldServeDirect() {
+	if cs.ShouldServeDirect() && context_service.AllowDirectTraffic(ctx) {
 		u, err = cs.GetServeDirectURL(key, pf.Name, method, serveDirectReqParams)
 		if err != nil && !errors.Is(err, storage.ErrURLNotSupported) {
 			log.Error("Error getting serve direct url (fallback to local reader): %v", err)
@@ -690,6 +747,9 @@ func RemovePackage(ctx context.Context, doer *user_model.User, p *packages_model
 
 	// HINT: PACKAGE-DEFER-STORAGE-DELETE: Blobs are not deleted immediately, instead they are deleted by cleanup_packages cron task.
 	err = db.WithTx(ctx, func(ctx context.Context) error {
+		if err := quota.LockInventory(ctx, p.OwnerID); err != nil {
+			return err
+		}
 		err := packages_model.DeletePropertiesByPackageID(ctx, packages_model.PropertyTypePackage, p.ID)
 		if err != nil {
 			return err
@@ -711,7 +771,10 @@ func RemovePackage(ctx context.Context, doer *user_model.User, p *packages_model
 			return err
 		}
 
-		return packages_model.DeletePackageByID(ctx, p.ID)
+		if err := packages_model.DeletePackageByID(ctx, p.ID); err != nil {
+			return err
+		}
+		return quota.RefreshInventory(ctx, p.OwnerID, packageActorID(doer), false, "package_count", "package_bytes")
 	})
 	if err != nil {
 		return err

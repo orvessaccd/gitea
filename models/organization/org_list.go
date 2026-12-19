@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"gitea.dev/models/db"
+	enterprise_model "gitea.dev/models/enterprise"
 	"gitea.dev/models/perm"
 	user_model "gitea.dev/models/user"
 	"gitea.dev/modules/structs"
@@ -50,8 +51,20 @@ type SearchOrganizationsOptions struct {
 // FindOrgOptions finds orgs options
 type FindOrgOptions struct {
 	db.ListOptions
-	UserID            int64
-	IncludeVisibility structs.VisibleType
+	UserID                int64
+	VisibleTo             builder.Cond
+	IncludeVisibility     structs.VisibleType
+	IncludeAllMemberships bool // account deletion must also remove hidden memberships
+}
+
+// OrgViewerCondition is used with FindOrgOptions, which separately restricts
+// visible memberships and the original public, limited and private tiers.
+func OrgViewerCondition(ctx context.Context, viewer *user_model.User) builder.Cond {
+	var uid int64
+	if viewer != nil {
+		uid = viewer.ID
+	}
+	return user_model.InternalOrgVisibilityCond(viewer).And(enterprise_model.AllowedOrgRequestCondition(ctx, uid, "`user`.id"))
 }
 
 func queryUserOrgIDs(userID int64, includePrivate bool) *builder.Builder {
@@ -67,9 +80,23 @@ func (opts FindOrgOptions) ToConds() builder.Cond {
 	if opts.UserID != 0 {
 		cond = cond.And(builder.In("`user`.`id`", queryUserOrgIDs(opts.UserID, opts.IncludeVisibility == structs.VisibleTypePrivate)))
 	}
-	// public=0, limited=1, private=2
-	cond = cond.And(builder.Lte{"`user`.visibility": opts.IncludeVisibility})
-	return cond
+	// Internal is an enterprise relationship, not another level of public visibility.
+	modes := []structs.VisibleType{structs.VisibleTypePublic}
+	if opts.IncludeVisibility == structs.VisibleTypeLimited || opts.IncludeVisibility == structs.VisibleTypePrivate {
+		modes = append(modes, structs.VisibleTypeLimited)
+	}
+	if opts.IncludeVisibility == structs.VisibleTypePrivate {
+		modes = append(modes, structs.VisibleTypePrivate)
+	}
+	if opts.VisibleTo != nil {
+		cond = cond.And(opts.VisibleTo)
+		if opts.IncludeVisibility.IsLimited() || opts.IncludeVisibility.IsPrivate() {
+			modes = append(modes, structs.VisibleTypeInternal)
+		}
+	} else if opts.IncludeAllMemberships || (opts.UserID == 0 && opts.IncludeVisibility.IsPrivate()) {
+		modes = append(modes, structs.VisibleTypeInternal)
+	}
+	return cond.And(builder.In("`user`.visibility", modes))
 }
 
 func (opts FindOrgOptions) ToOrders() string {
@@ -98,7 +125,9 @@ func GetOrgsCanCreateRepoByUserID(ctx context.Context, userID int64) ([]*Organiz
 		Join("INNER", "`team_user`", "`team_user`.org_id = `user`.id").
 		Join("INNER", "`team`", "`team`.id = `team_user`.team_id").
 		Where(builder.Eq{"`team_user`.uid": userID}).
-		And(builder.Eq{"`team`.authorize": perm.AccessModeOwner}.Or(builder.Eq{"`team`.can_create_org_repo": true})))).
+		And(enterprise_model.AllowedOrgRequestCondition(ctx, userID, "`user`.id")).
+		And(builder.Eq{"`team`.authorize": perm.AccessModeOwner}.Or(builder.Eq{"`team`.can_create_org_repo": true})).
+		And(builder.Neq{"`user`.visibility": structs.VisibleTypeInternal}.Or(builder.In("`user`.id", enterprise_model.MemberOrgIDsQuery(userID)))))).
 		Asc("`user`.name").
 		Find(&orgs)
 }
@@ -130,7 +159,7 @@ func GetUserOrgsList(ctx context.Context, user *user_model.User) ([]*MinimalOrg,
 	var orgs []*MinimalOrg
 	if err := db.GetEngine(ctx).Select(columnsStr).
 		Table("user").
-		Where(builder.In("`user`.`id`", queryUserOrgIDs(user.ID, true))).
+		Where(builder.In("`user`.`id`", queryUserOrgIDs(user.ID, true)).And(OrgViewerCondition(ctx, user))).
 		OrderBy("`user`.lower_name ASC").
 		Find(&orgs); err != nil {
 		return nil, err
@@ -164,6 +193,7 @@ func GetUserOrgsList(ctx context.Context, user *user_model.User) ([]*MinimalOrg,
 	}
 
 	for _, org := range orgs {
+		org.Type = user_model.UserTypeOrganization
 		org.NumRepos = orgCountMap[org.ID]
 	}
 

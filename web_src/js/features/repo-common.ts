@@ -1,16 +1,7 @@
 import {toggleElem} from '../utils/dom.ts';
-import RepoActivityTopAuthors from '../components/RepoActivityTopAuthors.vue';
-import {createApp} from 'vue';
 import {createTippy} from '../modules/tippy.ts';
 import {localUserSettings} from '../modules/user-settings.ts';
 import {registerGlobalInitFunc} from '../modules/observer.ts';
-
-export function initRepoActivityTopAuthorsChart() {
-  const el = document.querySelector('#repo-activity-top-authors-chart');
-  if (el) {
-    createApp(RepoActivityTopAuthors).mount(el);
-  }
-}
 
 export function substituteRepoOpenWithUrl(tmpl: string, url: string): string {
   const pos = tmpl.indexOf('{url}');

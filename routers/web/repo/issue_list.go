@@ -163,12 +163,13 @@ func SearchGlobalIssues(ctx *context.Context) {
 		ctx.ServerErrorAuto(err)
 		return
 	}
-	issues, err := issues_model.GetIssuesByIDs(ctx, ids, true)
+	issues, err := issues_model.GetReadableIssuesByIDs(ctx, ids, ctx.Doer)
 	if err != nil {
 		ctx.ServerErrorAuto(err)
 		return
 	}
 
+	total -= int64(len(ids) - len(issues))
 	ctx.SetTotalCountHeader(total)
 	ctx.JSON(http.StatusOK, convert.ToIssueList(ctx, ctx.Doer, issues))
 }

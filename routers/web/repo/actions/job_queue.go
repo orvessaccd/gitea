@@ -6,6 +6,7 @@ package actions
 import (
 	"errors"
 
+	actions_model "gitea.dev/models/actions"
 	"gitea.dev/modules/util"
 	shared_actions "gitea.dev/routers/web/shared/actions"
 	"gitea.dev/services/context"
@@ -22,7 +23,12 @@ func JobQueue(ctx *context.Context) {
 			return
 		}
 	}
-	shared_actions.RenderJobQueue(ctx, ctx.Repo.Repository.ID, "repo/actions/job_queue")
+	opts := actions_model.JobQueueOptions{RepoID: ctx.Repo.Repository.ID}
+	shared_actions.RenderScopedJobQueue(ctx, opts, "repo/actions/job_queue", func(jobs []*actions_model.ActionRunJob) error {
+		views, err := cloudJobViews(ctx, jobs, 0)
+		ctx.Data["JobQueueCloud"] = views
+		return err
+	})
 }
 
 // prepareActionsSidebar lists the workflows without binding the runs list filters.

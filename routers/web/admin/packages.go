@@ -102,5 +102,5 @@ func CleanupExpiredData(ctx *context.Context) {
 	}
 
 	ctx.Flash.Success(ctx.Tr("admin.packages.cleanup.success"))
-	ctx.Redirect(setting.AppSubURL + "/-/admin/packages")
+	ctx.Redirect(setting.AppSubURL + "/-/AdminTools/packages")
 }

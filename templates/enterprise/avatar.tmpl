@@ -1,0 +1,7 @@
+<span class="enterprise-avatar" aria-hidden="true"{{if .BrandColor}} style="--enterprise-brand: {{.BrandColor}}"{{end}}>
+	{{if .AvatarURL}}
+		<img alt="" loading="lazy" referrerpolicy="no-referrer" src="{{.AvatarURL}}">
+	{{else}}
+		{{printf "%.1s" .Name}}
+	{{end}}
+</span>

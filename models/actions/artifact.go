@@ -11,6 +11,7 @@ import (
 	"slices"
 
 	"gitea.dev/models/db"
+	"gitea.dev/models/quota"
 	"gitea.dev/modules/optional"
 	"gitea.dev/modules/setting"
 	"gitea.dev/modules/timeutil"
@@ -91,19 +92,28 @@ type ActionArtifact struct {
 
 const artifactKeepForever timeutil.TimeStamp = 0
 
-func artifactExpiry(requested optional.Option[timeutil.TimeStamp]) timeutil.TimeStamp {
+// Zero means unlimited for both native settings and quota ceilings.
+func retentionDays(site, policy int64) int64 {
+	if policy > 0 && (site <= 0 || policy < site) {
+		return policy
+	}
+	return max(site, 0)
+}
+
+func artifactExpiry(requested optional.Option[timeutil.TimeStamp], policyDays int64) timeutil.TimeStamp {
+	days := retentionDays(setting.Actions.ArtifactRetentionDays, policyDays)
 	if requested.Has() {
 		now := timeutil.TimeStampNow()
 		expiry := max(requested.Value(), now.Add(timeutil.Day)) // v4 clients use the runner's clock
-		if setting.Actions.ArtifactRetentionDays > 0 {
-			expiry = min(expiry, now.Add(timeutil.Day*setting.Actions.ArtifactRetentionDays))
+		if days > 0 {
+			expiry = min(expiry, now.Add(timeutil.Day*days))
 		}
 		return expiry
 	}
-	if setting.Actions.ArtifactRetentionDays <= 0 {
+	if days == 0 {
 		return artifactKeepForever
 	}
-	return timeutil.TimeStampNow().Add(timeutil.Day * setting.Actions.ArtifactRetentionDays)
+	return timeutil.TimeStampNow().Add(timeutil.Day * days)
 }
 
 // CreateArtifact returns the artifact for the name and path, creating it on first upload and refreshing its expiry either way.
@@ -111,7 +121,15 @@ func CreateArtifact(ctx context.Context, t *ActionTask, artifactName, artifactPa
 	if err := t.LoadJob(ctx); err != nil {
 		return nil, err
 	}
-	expiredUnix := artifactExpiry(expiry)
+	ownerID, err := quota.RepositoryOwner(ctx, t.RepoID)
+	if err != nil {
+		return nil, err
+	}
+	_, policyDays, err := quota.ItemPolicy(ctx, ownerID, "artifact_bytes")
+	if err != nil {
+		return nil, err
+	}
+	expiredUnix := artifactExpiry(expiry, policyDays)
 
 	artifact, exist, err := db.Get[ActionArtifact](ctx, builder.Eq{
 		"run_id": t.Job.RunID, "run_attempt_id": t.Job.RunAttemptID,
@@ -128,7 +146,7 @@ func CreateArtifact(ctx context.Context, t *ActionTask, artifactName, artifactPa
 			RunAttemptID: t.Job.RunAttemptID,
 			RunnerID:     t.RunnerID,
 			RepoID:       t.RepoID,
-			OwnerID:      t.OwnerID,
+			OwnerID:      ownerID,
 			CommitSHA:    t.CommitSHA,
 			Status:       ArtifactStatusUploadPending,
 			ExpiredUnix:  expiredUnix,
@@ -148,6 +166,9 @@ func CreateArtifact(ctx context.Context, t *ActionTask, artifactName, artifactPa
 }
 
 func UpdateArtifact(ctx context.Context, art *ActionArtifact, cols ...string) error {
+	if slices.Contains(cols, "status") || art.Status == ArtifactStatusUploadConfirmed && (slices.Contains(cols, "file_compressed_size") || slices.Contains(cols, "file_size")) {
+		return updateArtifactStorage(ctx, art, cols)
+	}
 	_, err := db.GetEngine(ctx).ID(art.ID).Cols(cols...).Update(art)
 	return err
 }
@@ -253,9 +274,7 @@ func ListPendingDeleteArtifacts(ctx context.Context, limit int) ([]*ActionArtifa
 }
 
 func setConfirmedArtifactsStatus(ctx context.Context, status ArtifactStatus, cond builder.Cond) error {
-	_, err := db.GetEngine(ctx).Where(cond).And(builder.Eq{"status": ArtifactStatusUploadConfirmed}).
-		Cols("status").Update(&ActionArtifact{Status: status})
-	return err
+	return releaseArtifactStorage(ctx, status, cond.And(builder.Eq{"status": ArtifactStatusUploadConfirmed}))
 }
 
 func SetArtifactExpired(ctx context.Context, artifactID int64) error {
@@ -283,5 +302,7 @@ func GetArtifactsByRunAttemptAndName(ctx context.Context, runID, runAttemptID in
 }
 
 func SetArtifactDeleted(ctx context.Context, artifactID int64) error {
-	return UpdateArtifact(ctx, &ActionArtifact{ID: artifactID, Status: ArtifactStatusDeleted}, "status")
+	// Pending deletion already released storage and can outlive its repository.
+	_, err := db.GetEngine(ctx).ID(artifactID).Where("status = ?", ArtifactStatusPendingDeletion).Cols("status").Update(&ActionArtifact{Status: ArtifactStatusDeleted})
+	return err
 }

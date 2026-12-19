@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"gitea.dev/models/db"
+	enterprise_model "gitea.dev/models/enterprise"
 	"gitea.dev/models/packages"
 	user_model "gitea.dev/models/user"
 	container_module "gitea.dev/modules/packages/container"
@@ -263,11 +264,15 @@ func GetRepositories(ctx context.Context, actor *user_model.User, n int, last st
 		cond = cond.And(builder.Gt{"package_property.value": strings.ToLower(last)})
 	}
 
-	if actor.IsGhost() {
+	if actor == nil || actor.IsGhost() {
 		actor = nil
 	}
 
-	cond = cond.And(user_model.BuildCanSeeUserCondition(actor))
+	var uid int64
+	if actor != nil {
+		uid = actor.ID
+	}
+	cond = cond.And(user_model.BuildCanSeeUserCondition(actor), enterprise_model.AllowedOrgRequestCondition(ctx, uid, "`user`.id"))
 
 	sess := db.GetEngine(ctx).
 		Table("package").

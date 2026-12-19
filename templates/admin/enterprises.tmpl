@@ -1,0 +1,129 @@
+{{template "admin/layout_head" (dict "pageClass" "admin enterprise-admin")}}
+{{$base := print AppSubUrl "/-/AdminTools/enterprises"}}
+{{$audit := print $base "/audit"}}
+{{$new := print EnterpriseRoot "/new?from=admin"}}
+{{$filtered := or .Keyword .Status}}
+<div class="admin-setting-content">
+	<h4 class="ui top attached header flex-left-right" id="enterprise-list">
+		<span class="flex-text-block">
+			{{ctx.Locale.Tr "enterprise.title"}}
+			<span class="ui small label">{{.Total}}</span>
+		</span>
+		<span class="flex-text-block tw-flex-wrap enterprise-admin-actions">
+			<a class="ui basic small button" href="#enterprise-creation">{{svg "octicon-gear"}} {{ctx.Locale.Tr "enterprise.admin.creation"}}</a>
+			<a class="ui basic small button" href="{{$audit}}">{{svg "octicon-history"}} {{ctx.Locale.Tr "enterprise.nav.audit"}}</a>
+			{{if or .Enterprises $filtered (gt .ListPage 1)}}
+				<a class="ui primary small button" href="{{$new}}">{{svg "octicon-plus"}} {{ctx.Locale.Tr "enterprise.portal.new"}}</a>
+			{{end}}
+		</span>
+	</h4>
+	{{if or .Enterprises $filtered (gt .ListPage 1)}}
+		<div class="ui attached segment">
+			<div class="flex-left-right enterprise-list-filter">
+				<form class="ui form ignore-dirty" method="get" action="{{$base}}">
+					{{if .Status}}<input type="hidden" name="status" value="{{.Status}}">{{end}}
+					{{template "shared/search/combo" dict "Value" .Keyword "Placeholder" (ctx.Locale.Tr "enterprise.admin.search")}}
+				</form>
+				<nav class="ui small compact menu tw-my-0" aria-label="{{ctx.Locale.Tr "usage.status"}}">
+					<a class="{{if not .Status}}active {{end}}item" {{if not .Status}}aria-current="page"{{end}} href="{{QueryBuild $base "q" .Keyword}}">{{ctx.Locale.Tr "all"}}</a>
+					<a class="{{if eq .Status "active"}}active {{end}}item" {{if eq .Status "active"}}aria-current="page"{{end}} href="{{QueryBuild $base "q" .Keyword "status" "active"}}">{{ctx.Locale.Tr "usage.active"}}</a>
+					<a class="{{if eq .Status "suspended"}}active {{end}}item" {{if eq .Status "suspended"}}aria-current="page"{{end}} href="{{QueryBuild $base "q" .Keyword "status" "suspended"}}">{{ctx.Locale.Tr "enterprise.admin.suspended"}}</a>
+				</nav>
+				{{if and $filtered .Enterprises}}<a class="muted" href="{{$base}}">{{ctx.Locale.Tr "filter.clear"}}</a>{{end}}
+			</div>
+		</div>
+	{{end}}
+	<div class="ui bottom attached segment">
+		<div class="flex-divided-list items-with-main enterprise-admin-list">
+			{{range .Enterprises}}
+				<div class="item">
+					<div class="item-leading">
+						{{template "enterprise/avatar" .}}
+					</div>
+					<div class="item-main">
+						<div class="item-title">
+							<a href="{{.Link}}?from=admin">{{.Name}}</a>
+							{{if .Suspended}}<span class="ui basic small orange label">{{ctx.Locale.Tr "enterprise.admin.suspended"}}</span>{{end}}
+						</div>
+						<div class="item-body">
+							<span class="tw-break-anywhere">{{.Slug}}</span>
+							<span title="{{ctx.Locale.Tr "enterprise.admin.id"}}">#{{.ID}}</span>
+							<span>· {{ctx.Locale.Tr "admin.users.created"}} {{DateUtils.AbsoluteShort .CreatedUnix}}</span>
+						</div>
+					</div>
+					<div class="item-trailing flex-text-block">
+						<a class="ui basic small button" href="{{$audit}}?enterprise_id={{.ID}}" aria-label="{{ctx.Locale.Tr "enterprise.admin.audit_for" .Name}}">{{svg "octicon-history"}} {{ctx.Locale.Tr "enterprise.nav.audit"}}</a>
+						<a class="ui basic small button" href="{{.Link}}/settings?from=admin" aria-label="{{ctx.Locale.Tr "enterprise.admin.settings_for" .Name}}">{{svg "octicon-gear"}} {{ctx.Locale.Tr "enterprise.nav.settings"}}</a>
+					</div>
+				</div>
+			{{else}}
+				<div class="empty-placeholder">
+					{{if gt .ListPage 1}}
+						<p>{{ctx.Locale.Tr "enterprise.admin.empty_page"}}</p>
+						<a href="{{QueryBuild $base "q" .Keyword "status" .Status}}">{{ctx.Locale.Tr "enterprise.admin.first_page"}}</a>
+					{{else if $filtered}}
+						{{svg "octicon-search" 32 "tw-text-text-light-2"}}
+						<h4>{{ctx.Locale.Tr "no_results_found"}}</h4>
+						<a href="{{$base}}">{{ctx.Locale.Tr "filter.clear"}}</a>
+					{{else}}
+						{{svg "octicon-briefcase" 40 "tw-text-text-light-2"}}
+						<h3>{{ctx.Locale.Tr "enterprise.portal.empty"}}</h3>
+						<p>{{ctx.Locale.Tr "enterprise.portal.empty_create"}}</p>
+						<a class="ui primary button" href="{{$new}}">{{svg "octicon-plus"}} {{ctx.Locale.Tr "enterprise.portal.new"}}</a>
+					{{end}}
+				</div>
+			{{end}}
+		</div>
+	</div>
+	{{template "base/paginate" .}}
+
+	<h4 class="ui top attached header flex-left-right" id="enterprise-creation">
+		{{ctx.Locale.Tr "enterprise.admin.creation"}}
+		<a class="flex-text-inline muted text small" href="{{$audit}}?enterprise_id=0">{{svg "octicon-history"}} {{ctx.Locale.Tr "enterprise.admin.settings_audit"}}</a>
+	</h4>
+	<div class="ui bottom attached segment">
+		<form class="ui form form-fetch-action" method="post" action="{{$base}}">
+			{{if .Keyword}}<input type="hidden" name="q" value="{{.Keyword}}">{{end}}
+			{{if .Status}}<input type="hidden" name="status" value="{{.Status}}">{{end}}
+			{{if gt .ListPage 1}}<input type="hidden" name="page" value="{{.ListPage}}">{{end}}
+			<div class="field">
+				<div class="ui checkbox">
+					<input type="checkbox" name="allow_user_creation" id="allow_user_creation" aria-describedby="creation-help" {{if .EnterpriseConfig.AllowUserCreation}}checked{{end}}>
+					<label for="allow_user_creation">{{ctx.Locale.Tr "enterprise.admin.allow"}}</label>
+				</div>
+				<p class="help" id="creation-help">{{ctx.Locale.Tr "enterprise.admin.creation_help"}}</p>
+			</div>
+			<div class="two fields">
+				<div class="field">
+					<label for="max_per_user">{{ctx.Locale.Tr "enterprise.admin.max"}}</label>
+					<input type="number" id="max_per_user" name="max_per_user" min="-1" required value="{{.EnterpriseConfig.MaxPerUser}}" aria-describedby="max-per-user-help">
+					<p class="help" id="max-per-user-help">{{ctx.Locale.Tr "enterprise.admin.max_help"}}</p>
+				</div>
+				<div class="field">
+					<label for="default_template">{{ctx.Locale.Tr "enterprise.admin.plan"}}</label>
+					<div class="native-select">
+						<select class="tw-w-full tw-min-w-0" id="default_template" name="default_template" aria-describedby="default-template-help">
+							<option value="">{{ctx.Locale.Tr "enterprise.admin.inherit"}}</option>
+							{{if .DefaultPlanMissing}}
+								<option value="{{.EnterpriseConfig.DefaultTemplate}}" selected>{{.EnterpriseConfig.DefaultTemplate}}</option>
+							{{end}}
+							{{range .QuotaPlans}}
+								<option value="{{.}}" {{if eq $.EnterpriseConfig.DefaultTemplate .}}selected{{end}}>{{.}}</option>
+							{{end}}
+						</select>
+					</div>
+					<p class="help" id="default-template-help">
+						{{ctx.Locale.Tr "enterprise.admin.plan_help"}}
+						<a href="{{AppSubUrl}}/-/AdminTools/quotas?tab=policies">{{ctx.Locale.Tr "enterprise.admin.manage_plans"}}</a>
+					</p>
+					{{if .DefaultPlanMissing}}<div class="ui warning message">{{ctx.Locale.Tr "enterprise.admin.plan_missing"}}</div>{{end}}
+				</div>
+			</div>
+			<div class="flex-left-right">
+				<button type="submit" class="ui primary button">{{ctx.Locale.Tr "enterprise.admin.save_creation"}}</button>
+				<a class="flex-text-inline muted" href="#enterprise-list">{{svg "octicon-arrow-up"}} {{ctx.Locale.Tr "enterprise.admin.back_to_list"}}</a>
+			</div>
+		</form>
+	</div>
+</div>
+{{template "admin/layout_footer" .}}

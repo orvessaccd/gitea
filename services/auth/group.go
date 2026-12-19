@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"strings"
 
+	enterprise_model "gitea.dev/models/enterprise"
 	user_model "gitea.dev/models/user"
+	"gitea.dev/modules/session"
 )
 
 // Ensure the struct implements the interface.
@@ -62,6 +64,15 @@ func (b *Group) Verify(req *http.Request, w http.ResponseWriter, store DataStore
 		if user != nil {
 			if store.GetData()["AuthedMethod"] == nil {
 				store.GetData()["AuthedMethod"] = m.Name()
+			}
+			if req != nil {
+				identity := enterprise_model.RequestIdentity{UserID: user.ID, Session: m.Name() == "session"}
+				if identity.Session && sess != nil && sess.Get(session.KeyImpersonatorData) == nil && sess.Get(session.KeyUID) == user.ID {
+					identity.SourceID, _ = sess.Get(session.KeySignInSourceID).(int64)
+					identity.SignedAtUnix, _ = sess.Get(session.KeySignInUnix).(int64)
+					identity.SecondFactor, _ = sess.Get(session.KeySecondFactorVerified).(bool)
+				}
+				enterprise_model.SetRequestIdentity(req.Context(), identity)
 			}
 			return user, nil
 		}

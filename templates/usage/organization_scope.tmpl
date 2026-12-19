@@ -1,0 +1,33 @@
+<div class="ui segment">
+	<div class="flex-left-right tw-flex-wrap tw-gap-3">
+		<form class="ui form ignore-dirty usage-scope-picker" method="get" data-global-init="initUsageScope">
+			<input type="hidden" name="tab" value="policies">
+			{{if .Scope.Back}}<input type="hidden" name="back" value="{{.Scope.Back}}">{{end}}
+			{{if gt .OrgPicker.Current 1}}<input type="hidden" name="org_page" value="{{.OrgPicker.Current}}">{{end}}
+			<label for="usage-policy-org" class="flex-text-inline tw-font-semibold">{{svg "octicon-organization" 18}} {{ctx.Locale.Tr "usage.policy.org_picker"}}</label>
+			<select class="ui search dropdown" name="org" id="usage-policy-org">
+				<option value="">{{ctx.Locale.Tr "usage.pool"}}</option>
+				{{range .Organizations}}
+					<option value="{{.ID}}"{{if eq $.Scope.Child .ID}} selected{{end}}>{{.Name}}</option>
+				{{end}}
+			</select>
+			{{if gt .OrgPicker.TotalPages 1}}
+				<div class="flex-text-block tw-text-13">
+					{{if .OrgPicker.HasPrevious}}
+						<a class="ui compact mini basic icon button" aria-label="{{ctx.Locale.Tr "repo.issues.previous"}}" href="{{QueryBuild .PolicyURL "org_page" .OrgPicker.Previous}}">{{svg "octicon-chevron-left" 14}}</a>
+					{{end}}
+					<span class="muted">{{ctx.Locale.Tr "usage.page_info" .OrgPicker.Current .OrgPicker.TotalPages}}</span>
+					{{if .OrgPicker.HasNext}}
+						<a class="ui compact mini basic icon button" aria-label="{{ctx.Locale.Tr "repo.issues.next"}}" href="{{QueryBuild .PolicyURL "org_page" .OrgPicker.Next}}">{{svg "octicon-chevron-right" 14}}</a>
+					{{end}}
+				</div>
+			{{end}}
+		</form>
+		{{if .Scope.Child}}
+			<a class="flex-text-inline" href="{{QueryBuild .Link "tab" "policies"}}">{{svg "octicon-briefcase"}} {{ctx.Locale.Tr "usage.policy.manage_pool"}}</a>
+		{{else}}
+			<a class="flex-text-inline" href="{{QueryBuild (print .Enterprise.Link "/usage") "resource" .Resource "group" "owner"}}">{{svg "octicon-graph"}} {{ctx.Locale.Tr "usage.contributions"}}</a>
+		{{end}}
+	</div>
+	<p class="tw-mt-2 tw-mb-0 tw-text-text-light">{{ctx.Locale.Tr (Iif .Scope.Child "usage.policy.child_help" "usage.policy.pool_help")}}</p>
+</div>

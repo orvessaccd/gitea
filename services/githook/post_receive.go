@@ -10,6 +10,7 @@ import (
 
 	audit_model "gitea.dev/models/audit"
 	issues_model "gitea.dev/models/issues"
+	"gitea.dev/models/quota"
 	repo_model "gitea.dev/models/repo"
 	"gitea.dev/modules/git"
 	"gitea.dev/modules/log"
@@ -72,6 +73,18 @@ func postReceiveSyncDatabaseBranches(ctx context.Context, opts *ReceiveOptions, 
 // The refs are already updated, so errors are only logged.
 func PostReceive(ctx context.Context, opts *ReceiveOptions) {
 	updates := postReceiveCollectPushUpdates(opts)
+	if key := opts.pushReservationKey(); key != "" {
+		if len(updates) > 0 {
+			updates[0].QuotaReservation = key
+		} else {
+			// Non-branch refs have no asynchronous push handler.
+			if err := repo_module.UpdateRepoSize(ctx, opts.Repo); err != nil {
+				log.Error("Measure repository after push: %v", err)
+			} else if err := quota.Release(ctx, key); err != nil {
+				log.Error("Release push quota: %v", err)
+			}
+		}
+	}
 	postReceiveUpdateRepoByOptions(ctx, opts) // push options are only honored while the repo is still empty
 	postReceiveSyncDatabaseBranches(ctx, opts, updates)
 

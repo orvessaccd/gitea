@@ -422,13 +422,16 @@ func serveArtifactPreviewRaw(ctx *context_module.Base, artifactID int64, filePat
 	if err != nil {
 		return err
 	}
+	repo, err := repo_model.GetRepositoryByID(ctx, artifacts[0].RepoID)
+	if err != nil {
+		return err
+	}
 	// only the preview page shows that the content is generated, so top-level navigations go there
 	if ctx.Req.Header.Get("Sec-Fetch-Dest") == "document" {
-		repo, err := repo_model.GetRepositoryByID(ctx, artifacts[0].RepoID)
-		if err != nil {
-			return err
-		}
 		ctx.Redirect(fmt.Sprintf("%s/actions/artifacts/%d/preview/%s", repo.Link(), artifactID, util.PathEscapeSegments(filePath)))
+		return nil
+	}
+	if !ctx.MeterTraffic(nil, repo.OwnerID, repo.ID, "artifact") {
 		return nil
 	}
 	if !isArtifactPreviewSizeAllowed(artifactsTotalSize(artifacts)) {

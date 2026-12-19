@@ -22,6 +22,7 @@ import (
 // FindNotificationOptions represent the filters for notifications. If an ID is 0 it will be ignored.
 type FindNotificationOptions struct {
 	db.ListOptions
+	VisibleTo         builder.Cond
 	UserID            int64
 	RepoID            int64
 	IssueID           int64
@@ -34,6 +35,9 @@ type FindNotificationOptions struct {
 // ToCond will convert each condition into a xorm-Cond
 func (opts FindNotificationOptions) ToConds() builder.Cond {
 	cond := builder.NewCond()
+	if opts.VisibleTo != nil {
+		cond = cond.And(opts.VisibleTo)
+	}
 	if opts.UserID != 0 {
 		cond = cond.And(builder.Eq{"notification.user_id": opts.UserID})
 	}
@@ -60,6 +64,32 @@ func (opts FindNotificationOptions) ToConds() builder.Cond {
 		cond = cond.And(builder.Lte{"notification.updated_unix": opts.UpdatedBeforeUnix})
 	}
 	return cond
+}
+
+// Re-check the unit on read because a stored notification can outlive a membership or grant.
+func NotificationVisibleCond(ctx context.Context, actor *user_model.User) builder.Cond {
+	if user_model.DoerIsSiteAdminFullAccess(actor) {
+		return builder.NewCond()
+	}
+	readable := func(source NotificationSource, typ unit.Type) builder.Cond {
+		return builder.Eq{"notification.source": source}.And(repo_model.UnitReadableRepositoryCondition(actor, typ))
+	}
+	return builder.Exists(builder.Select("1").From("repository").
+		Where(builder.Expr("repository.id = notification.repo_id")).
+		And(repo_model.AllowedOwnerRequestCond(ctx, actor)).
+		And(builder.Or(
+			readable(NotificationSourceIssue, unit.TypeIssues),
+			readable(NotificationSourcePullRequest, unit.TypePullRequests),
+			readable(NotificationSourceCommit, unit.TypeCode),
+			builder.Eq{"notification.source": NotificationSourceRepository}.And(repo_model.AccessibleRepositoryCondition(actor, unit.TypeInvalid)),
+		)))
+}
+
+func CanReadNotification(ctx context.Context, id int64, actor *user_model.User) (bool, error) {
+	if user_model.DoerIsSiteAdminFullAccess(actor) {
+		return true, nil
+	}
+	return db.Exist[Notification](ctx, builder.Eq{"notification.id": id}.And(NotificationVisibleCond(ctx, actor)))
 }
 
 func (opts FindNotificationOptions) ToOrders() string {

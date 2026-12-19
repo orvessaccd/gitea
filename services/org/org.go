@@ -5,6 +5,7 @@ package org
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	actions_model "gitea.dev/models/actions"
@@ -12,6 +13,7 @@ import (
 	audit_model "gitea.dev/models/audit"
 	auth_model "gitea.dev/models/auth"
 	"gitea.dev/models/db"
+	enterprise_model "gitea.dev/models/enterprise"
 	issues_model "gitea.dev/models/issues"
 	org_model "gitea.dev/models/organization"
 	packages_model "gitea.dev/models/packages"
@@ -73,6 +75,9 @@ func deleteOrganization(ctx context.Context, org *org_model.Organization) error 
 
 // DeleteOrganization completely and permanently deletes everything of organization.
 func DeleteOrganization(ctx context.Context, org *org_model.Organization, purge bool) error {
+	if err := enterprise_model.CheckAccountDeletion(ctx, org.ID); err != nil {
+		return err
+	}
 	// outside the transaction below, because each repository deletion owns one and deletes storage after committing
 	if purge {
 		if err := repo_service.DeleteOwnerRepositoriesDirectly(ctx, org.AsUser()); err != nil {
@@ -81,6 +86,12 @@ func DeleteOrganization(ctx context.Context, org *org_model.Organization, purge 
 	}
 
 	if err := db.WithTx(ctx, func(ctx context.Context) error {
+		if err := enterprise_model.LockAccount(ctx, org.ID); err != nil {
+			return err
+		}
+		if err := enterprise_model.CheckAccountDeletion(ctx, org.ID); err != nil {
+			return err
+		}
 		// Check ownership of repository.
 		count, err := repo_model.CountRepositories(ctx, repo_model.CountRepositoryOptions{OwnerID: org.ID})
 		if err != nil {
@@ -175,15 +186,35 @@ func updateRepoForVisibilityChanged(ctx context.Context, repo *repo_model.Reposi
 }
 
 func ChangeOrganizationVisibility(ctx context.Context, org *org_model.Organization, visibility structs.VisibleType) error {
+	if visibility.String() == "" {
+		return util.NewInvalidArgumentErrorf("invalid organization visibility")
+	}
 	if org.Visibility == visibility {
 		return nil
 	}
 
 	oldVisibility := org.Visibility
-	org.Visibility = visibility
 	// FIXME: If it's a big forks network(forks and sub forks), the database transaction will be too long to fail.
 	if err := db.WithTx(ctx, func(ctx context.Context) error {
-		if err := user_model.UpdateUserColsNoAutoTime(ctx, org.AsUser(), "visibility"); err != nil {
+		org.Visibility = visibility
+		if err := user_model.ValidateUser(org.AsUser(), "visibility"); err != nil {
+			return err
+		}
+		// Transfers lock this same organization row before changing the parent.
+		n, err := db.GetEngine(ctx).ID(org.ID).Where("visibility = ?", oldVisibility).
+			Cols("visibility").NoAutoTime().Update(org.AsUser())
+		if err != nil {
+			return err
+		}
+		if n != 1 {
+			return util.NewInvalidArgumentErrorf("organization visibility changed")
+		}
+		parent, err := enterprise_model.GetByOrgID(ctx, org.ID)
+		if errors.Is(err, util.ErrNotExist) {
+			if visibility.IsInternal() {
+				return util.NewInvalidArgumentErrorf("internal visibility requires a parent enterprise")
+			}
+		} else if err != nil {
 			return err
 		}
 
@@ -194,12 +225,17 @@ func ChangeOrganizationVisibility(ctx context.Context, org *org_model.Organizati
 			return err
 		}
 		for _, repo := range repos {
-			if err := updateRepoForVisibilityChanged(ctx, repo, visibility == structs.VisibleTypePrivate); err != nil {
+			if err := updateRepoForVisibilityChanged(ctx, repo, visibility.IsPrivate() || visibility.IsInternal()); err != nil {
 				return fmt.Errorf("updateRepoForVisibilityChanged: %w", err)
 			}
 		}
+		if parent != nil {
+			return enterprise_model.Log(ctx, parent.ID, audit.ActorIDFromContext(ctx), "org.visibility",
+				fmt.Sprintf("org=%d old_visibility=%s new_visibility=%s", org.ID, oldVisibility, visibility))
+		}
 		return nil
 	}); err != nil {
+		org.Visibility = oldVisibility
 		return err
 	}
 

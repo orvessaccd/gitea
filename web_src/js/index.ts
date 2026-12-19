@@ -26,7 +26,9 @@ import {initAdminCommon} from './features/admin/common.ts';
 import {initRepoCodeView} from './features/repo-code.ts';
 import {initSshKeyFormParser} from './features/sshkey-helper.ts';
 import {initUserSettings} from './features/user-settings.ts';
-import {initRepoActivityTopAuthorsChart} from './features/repo-common.ts';
+import {initUsage} from './features/usage.ts';
+import {initCloudPricing} from './features/cloud-pricing.ts';
+import {initRepoActivity} from './features/repo-activity.ts';
 import {initRepoMigrationStatusChecker} from './features/repo-migrate.ts';
 import {initRepoDiffView} from './features/repo-diff.ts';
 import {initOrgTeam} from './features/org-team.ts';
@@ -42,6 +44,7 @@ import {initRepoWiki} from './features/repo-wiki.ts';
 import {initRepository, initBranchSelectorTabs} from './features/repo-legacy.ts';
 import {initCaptcha} from './features/captcha.ts';
 import {initRepositoryActions} from './features/repo-actions.ts';
+import {initEnterpriseActions} from './features/enterprise-actions.ts';
 import {initGlobalTooltips} from './modules/tippy.ts';
 import {initGiteaFomantic} from './modules/fomantic.ts';
 import {initRepoIssueList} from './features/repo-issue-list.ts';
@@ -122,7 +125,7 @@ const initPerformanceTracer = callInitFunctions([
 
   initOrgTeam,
 
-  initRepoActivityTopAuthorsChart,
+  initRepoActivity,
   initRepoBranchButton,
   initRepoCodeView,
   initBranchSelectorTabs,
@@ -144,6 +147,7 @@ const initPerformanceTracer = callInitFunctions([
   initRepoWiki,
   initRepository,
   initRepositoryActions,
+  initEnterpriseActions,
   initRepositorySearch,
   initRepoContributors,
   initRepoCodeFrequency,
@@ -159,6 +163,8 @@ const initPerformanceTracer = callInitFunctions([
   initUserAuthWebAuthn,
   initUserAuthWebAuthnRegister,
   initUserSettings,
+  initUsage,
+  initCloudPricing,
   initRepoDiffView,
   initColorPickers,
 

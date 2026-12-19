@@ -43,7 +43,7 @@ func TestActionsVariables(t *testing.T) {
 
 	_, _ = actions_model.InsertVariable(ctx, actions_model.BelongingScope{}, "VAR", "global-var", "global-var-description")
 	globalVar := unittest.AssertExistsAndLoadBean(t, &actions_model.ActionVariable{Name: "VAR", Data: "global-var"})
-	adminWebURL := "/-/admin/actions/variables"
+	adminWebURL := "/-/AdminTools/actions/variables"
 
 	sessionAdmin := loginUser(t, "user1")
 	sessionUser2 := loginUser(t, user2.Name)

@@ -1,0 +1,33 @@
+<div class="flex-divided-list items-with-main enterprise-organizations">
+	{{range $org := .Organizations}}
+		<div class="item tw-items-center">
+			<a class="item-leading" href="{{$org.HomeLink}}" aria-label="{{$org.DisplayName}}">{{ctx.AvatarUtils.Avatar $org 36}}</a>
+			<div class="item-main">
+				<div class="item-header">
+					<div class="item-title">
+						{{template "shared/user/name" $org.AsUser}}
+						<span class="ui basic small label">
+							{{if $org.Visibility.IsInternal}}
+								{{svg "octicon-shield-lock" 14}} {{ctx.Locale.Tr "org.settings.visibility.internal_shortname"}}
+							{{else if $org.Visibility.IsPrivate}}
+								{{svg "octicon-lock" 14}} {{ctx.Locale.Tr "org.settings.visibility.private_shortname"}}
+							{{else if $org.Visibility.IsLimited}}
+								{{svg "octicon-people" 14}} {{ctx.Locale.Tr "org.settings.visibility.limited_shortname"}}
+							{{else}}
+								{{svg "octicon-globe" 14}} {{ctx.Locale.Tr "org.settings.visibility.public"}}
+							{{end}}
+						</span>
+					</div>
+				</div>
+				{{if $org.Description}}<div class="item-body tw-break-anywhere">{{$org.Description}}</div>{{end}}
+			</div>
+			{{if $.AllowTransfer}}
+				<div class="item-trailing">
+					<a class="ui basic small button tw-m-0" href="{{$.Enterprise.Link}}/manage/transfers?org_name={{$org.Name}}" aria-label="{{ctx.Locale.Tr "enterprise.transfer.move"}} {{$org.Name}}" data-tooltip-content="{{ctx.Locale.Tr "enterprise.transfer.move"}}">
+						{{svg "octicon-arrow-switch"}} <span class="not-mobile">{{ctx.Locale.Tr "enterprise.transfer.move"}}</span>
+					</a>
+				</div>
+			{{end}}
+		</div>
+	{{end}}
+</div>

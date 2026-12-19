@@ -40,6 +40,7 @@ func prepareContextForProfileBigAvatar(ctx *context.Context) error {
 	}
 
 	orgs, err := db.Find[organization.Organization](ctx, organization.FindOrgOptions{
+		VisibleTo:         organization.OrgViewerCondition(ctx, ctx.Doer),
 		UserID:            ctx.ContextUser.ID,
 		IncludeVisibility: organization.DoerViewOtherVisibility(ctx.Doer, ctx.ContextUser),
 		ListOptions: db.ListOptions{
@@ -54,6 +55,9 @@ func prepareContextForProfileBigAvatar(ctx *context.Context) error {
 	if len(orgs) > setting.UI.User.OrgPagingNum {
 		orgs = orgs[:setting.UI.User.OrgPagingNum]
 		ctx.Data["ShowMoreOrgs"] = true
+	}
+	if err := ctx.LoadOrgWebPaths(orgs); err != nil {
+		return err
 	}
 	ctx.Data["Orgs"] = orgs
 	ctx.Data["HasOrgsVisible"] = organization.HasOrgsVisible(ctx, orgs, ctx.Doer)

@@ -5,6 +5,7 @@
   background: var(--color-overlay-backdrop);
   z-index: var(--z-index-modal);
   overflow-y: auto;
+  scrollbar-gutter: stable;
   justify-content: center;
   padding: 8px 0;
   animation-name: fadein;
@@ -15,4 +16,10 @@
 
 .modal-backdrop.active {
   display: flex;
+}
+
+@supports not (scrollbar-gutter: stable) {
+  .modal-backdrop {
+    overflow-y: scroll;
+  }
 }

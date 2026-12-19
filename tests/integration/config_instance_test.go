@@ -53,7 +53,7 @@ func TestInstance(t *testing.T) {
 
 			t.Run("AdminSeesBannerWithoutEditHint", func(t *testing.T) {
 				sess := loginUser(t, "user1")
-				resp := sess.MakeRequest(t, NewRequest(t, "GET", "/-/admin"), http.StatusOK)
+				resp := sess.MakeRequest(t, NewRequest(t, "GET", "/-/AdminTools"), http.StatusOK)
 				assert.Contains(t, resp.Body.String(), "Planned <strong>upgrade</strong> in progress.")
 				assert.NotContains(t, resp.Body.String(), "Edit this banner")
 			})
@@ -102,14 +102,15 @@ func TestInstance(t *testing.T) {
 			assert.Contains(t, resp.Body.String(), `href="/user/login"`) // it must contain the login link
 
 			MakeRequest(t, NewRequest(t, "GET", "/user/login"), http.StatusOK)
-			MakeRequest(t, NewRequest(t, "GET", "/-/admin"), http.StatusSeeOther)
+			MakeRequest(t, NewRequest(t, "GET", "/-/AdminTools"), http.StatusSeeOther)
+			MakeRequest(t, NewRequest(t, "GET", "/AdminTools"), http.StatusServiceUnavailable)
 			MakeRequest(t, NewRequest(t, "GET", "/api/internal/dummy"), http.StatusForbidden)
 		})
 
 		t.Run("AdminLogin", func(t *testing.T) {
 			req := NewRequestWithValues(t, "POST", "/user/login", map[string]string{"user_name": "user1", "password": userPassword})
 			resp := MakeRequest(t, req, http.StatusSeeOther)
-			assert.Equal(t, "/-/admin", resp.Header().Get("Location"))
+			assert.Equal(t, "/-/AdminTools", resp.Header().Get("Location"))
 
 			sess := loginUser(t, "user1")
 			req = NewRequest(t, "GET", "/")
@@ -118,9 +119,10 @@ func TestInstance(t *testing.T) {
 			assert.Contains(t, resp.Body.String(), "MaintenanceModeBanner")
 
 			resp = sess.MakeRequest(t, NewRequest(t, "GET", "/user/login"), http.StatusSeeOther)
-			assert.Equal(t, "/-/admin", resp.Header().Get("Location"))
+			assert.Equal(t, "/-/AdminTools", resp.Header().Get("Location"))
 
-			sess.MakeRequest(t, NewRequest(t, "GET", "/-/admin"), http.StatusOK)
+			sess.MakeRequest(t, NewRequest(t, "GET", "/-/AdminTools"), http.StatusOK)
+			sess.MakeRequest(t, NewRequest(t, "GET", "/-/AdminTools/config"), http.StatusOK)
 		})
 	})
 }

@@ -1,0 +1,67 @@
+{{template "base/head" .}}
+<div role="main" aria-label="{{.Title}}" class="page-content enterprise">
+	{{template "enterprise/portal_menu" .}}
+	<div class="ui container">
+		{{template "base/alert" .}}
+		<div class="enterprise-directory-tools">
+			{{if or .Keyword .Enterprises}}
+				<form class="ui form ignore-dirty" role="search">
+					{{template "shared/search/combo" dict "Value" .Keyword "Placeholder" (ctx.Locale.Tr "enterprise.portal.search")}}
+				</form>
+			{{end}}
+			{{if .CanCreateEnterprise}}
+				<a class="ui primary small button" href="{{EnterpriseRoot}}/new">{{svg "octicon-plus"}} {{ctx.Locale.Tr "enterprise.portal.new"}}</a>
+			{{end}}
+		</div>
+		{{if .Enterprises}}
+			<div class="enterprise-directory">
+				{{range $entry := .Enterprises}}
+					<article class="ui segment enterprise-entry">
+						<div class="flex-left-right tw-gap-2">
+							<a class="enterprise-entry-name muted" href="{{$entry.Link}}">
+								{{template "enterprise/avatar" $entry.Enterprise}}
+								<div class="tw-min-w-0">
+									<h2 class="tw-m-0 tw-mb-1 tw-text-18 tw-break-anywhere">{{$entry.Name}}</h2>
+									<div class="tw-text-text-light tw-break-anywhere">{{$entry.Slug}}</div>
+								</div>
+							</a>
+							<div class="flex-text-block tw-flex-wrap tw-justify-end">
+								{{if $entry.Suspended}}<span class="ui basic orange label">{{ctx.Locale.Tr "enterprise.portal.suspended"}}</span>{{end}}
+								{{if $entry.Role}}
+									<span class="ui basic label">{{ctx.Locale.Tr (printf "enterprise.access.%s" $entry.Role)}}</span>
+								{{else if $.IsAdmin}}
+									<span class="ui basic label">{{ctx.Locale.Tr "enterprise.portal.site_admin"}}</span>
+								{{end}}
+							</div>
+						</div>
+						{{if $entry.Description}}<p class="enterprise-entry-description">{{$entry.Description}}</p>{{end}}
+						<div class="enterprise-entry-links">
+							{{template "enterprise/counts" $entry}}
+							{{if $entry.CanManage}}
+								<a href="{{$entry.Link}}/settings" class="muted flex-text-inline" aria-label="{{ctx.Locale.Tr "enterprise.nav.settings"}}" data-tooltip-content="{{ctx.Locale.Tr "enterprise.nav.settings"}}">{{svg "octicon-gear"}}</a>
+							{{end}}
+						</div>
+					</article>
+				{{end}}
+			</div>
+		{{else if .Keyword}}
+			<div class="empty-placeholder">
+				{{svg "octicon-search" 40}}
+				<h3>{{ctx.Locale.Tr "search.no_results"}}</h3>
+				<a href="{{EnterpriseRoot}}">{{ctx.Locale.Tr "filter.clear"}}</a>
+			</div>
+		{{else}}
+			<div class="empty-placeholder">
+				{{svg "octicon-briefcase" 48}}
+				<h2>{{ctx.Locale.Tr "enterprise.portal.empty"}}</h2>
+				{{if .CanCreateEnterprise}}
+					<p>{{ctx.Locale.Tr "enterprise.portal.empty_create"}}</p>
+				{{else}}
+					<a href="{{EnterpriseRoot}}/invitations">{{ctx.Locale.Tr "enterprise.members.invitations"}}</a>
+				{{end}}
+			</div>
+		{{end}}
+		{{template "base/paginate" .}}
+	</div>
+</div>
+{{template "base/footer" .}}

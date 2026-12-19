@@ -42,6 +42,11 @@ func RefreshIntervalMs(hasActivity bool) int64 {
 
 // RenderJobQueue renders the job queue of one repository, or of the instance when repoID is 0.
 func RenderJobQueue(ctx *context.Context, repoID int64, fullTemplate templates.TplName) {
+	RenderScopedJobQueue(ctx, actions_model.JobQueueOptions{RepoID: repoID}, fullTemplate)
+}
+
+func RenderScopedJobQueue(ctx *context.Context, opts actions_model.JobQueueOptions, fullTemplate templates.TplName, enrich ...func([]*actions_model.ActionRunJob) error) {
+	repoID := opts.RepoID
 	page := max(ctx.FormInt("page"), 1)
 
 	filterStatus := ctx.FormString("status")
@@ -55,20 +60,21 @@ func RenderJobQueue(ctx *context.Context, repoID int64, fullTemplate templates.T
 		filterStatus = ""
 	}
 	var filterOwnerID, filterRepoID int64
-	if repoID == 0 {
+	if opts.RepoScope != nil {
+		// Enterprise filters are permission-checked in the paginated picker.
+		filterOwnerID, filterRepoID = opts.OwnerID, opts.RepoID
+	} else if repoID == 0 {
 		var err error
-		if filterOwnerID, filterRepoID, err = renderJobQueueFilterOptions(ctx); err != nil {
+		if filterOwnerID, filterRepoID, err = renderJobQueueFilterOptions(ctx, opts); err != nil {
 			ctx.ServerErrorAuto(err)
 			return
 		}
 	}
 	ctx.Data["JobQueueFilterOwnerID"], ctx.Data["JobQueueFilterRepoID"] = filterOwnerID, filterRepoID
 
-	jobs, total, err := actions_model.FindJobQueueJobs(ctx, actions_model.JobQueueOptions{
-		RepoID:  util.Iif(filterRepoID > 0, filterRepoID, repoID),
-		OwnerID: filterOwnerID,
-		Status:  status,
-	}, page, jobQueuePageSize)
+	opts.RepoID = util.Iif(filterRepoID > 0, filterRepoID, repoID)
+	opts.OwnerID, opts.Status = filterOwnerID, status
+	jobs, total, err := actions_model.FindJobQueueJobs(ctx, opts, page, jobQueuePageSize)
 	if err != nil {
 		ctx.ServerErrorAuto(err)
 		return
@@ -76,6 +82,12 @@ func RenderJobQueue(ctx *context.Context, repoID int64, fullTemplate templates.T
 	if err := actions_model.ActionJobList(jobs).LoadAttributes(ctx, true); err != nil {
 		ctx.ServerErrorAuto(err)
 		return
+	}
+	for _, addDetails := range enrich {
+		if err := addDetails(jobs); err != nil {
+			ctx.ServerErrorAuto(err)
+			return
+		}
 	}
 
 	runners, err := actions_model.GetTaskRunnerNames(ctx, container.FilterSlice(jobs, func(job *actions_model.ActionRunJob) (int64, bool) {
@@ -93,7 +105,7 @@ func RenderJobQueue(ctx *context.Context, repoID int64, fullTemplate templates.T
 		// for dev mode, force the first screen to be blank to debug more edge cases
 		ctx.Data["JobQueueJobs"], ctx.Data["JobQueueRunners"], ctx.Data["JobQueueTotal"] = nil, nil, 0
 	}
-	ctx.Data["ShowRepoColumn"] = repoID == 0
+	ctx.Data["ShowRepoColumn"] = repoID == 0 || opts.RepoScope != nil
 	ctx.Data["JobQueueFilterStatus"] = filterStatus
 	ctx.Data["JobQueueFilterStatuses"] = []string{actions_model.StatusRunning.String(), actions_model.StatusWaiting.String()}
 
@@ -131,13 +143,13 @@ type JobQueueFilterOwner struct {
 }
 
 // renderJobQueueFilterOptions includes pending work and the selected scope, even when its queue is empty.
-func renderJobQueueFilterOptions(ctx *context.Context) (filterOwnerID, filterRepoID int64, _ error) {
-	repoIDs, err := actions_model.JobQueueFilterRepoIDs(ctx, 200)
+func renderJobQueueFilterOptions(ctx *context.Context, opts actions_model.JobQueueOptions) (filterOwnerID, filterRepoID int64, _ error) {
+	repoIDs, err := opts.FilterRepoIDs(ctx, 200)
 	if err != nil {
 		return 0, 0, err
 	}
 	reqRepoID := ctx.FormInt64("repo_id")
-	if reqRepoID > 0 {
+	if reqRepoID > 0 && opts.RepoScope == nil {
 		repoIDs = append(repoIDs, reqRepoID)
 	}
 	repoMap, err := repo_model.GetRepositoriesMapByIDs(ctx, repoIDs)
@@ -161,7 +173,7 @@ func renderJobQueueFilterOptions(ctx *context.Context) (filterOwnerID, filterRep
 	if repo := repoMap[reqRepoID]; repo != nil {
 		filterRepoID = repo.ID
 		ctx.Data["JobQueueFilterRepoName"] = repo.FullName()
-	} else if reqOwnerID := ctx.FormInt64("owner_id"); reqOwnerID > 0 {
+	} else if reqOwnerID := ctx.FormInt64("owner_id"); reqOwnerID > 0 && (opts.RepoScope == nil || seenOwners.Contains(reqOwnerID)) {
 		owner, err := user_model.GetUserByID(ctx, reqOwnerID)
 		if err != nil && !user_model.IsErrUserNotExist(err) {
 			return 0, 0, err

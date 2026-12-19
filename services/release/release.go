@@ -392,6 +392,8 @@ func UpdateRelease(ctx context.Context, doer *user_model.User, gitRepo *git.Repo
 			return nil
 		}
 		notify_service.NewRelease(ctx, doer, rel)
+	} else if !oldRelease.IsDraft {
+		notify_service.ReleaseWithdrawn(ctx, rel)
 	}
 	return nil
 }

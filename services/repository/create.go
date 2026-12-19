@@ -13,9 +13,11 @@ import (
 	"time"
 
 	"gitea.dev/models/db"
+	enterprise_model "gitea.dev/models/enterprise"
 	"gitea.dev/models/organization"
 	"gitea.dev/models/perm"
 	access_model "gitea.dev/models/perm/access"
+	"gitea.dev/models/quota"
 	repo_model "gitea.dev/models/repo"
 	system_model "gitea.dev/models/system"
 	"gitea.dev/models/unit"
@@ -174,7 +176,7 @@ func initRepository(ctx context.Context, u *user_model.User, repo *repo_model.Re
 	}
 
 	if err = repo_module.UpdateRepoSize(ctx, repo); err != nil {
-		log.Error("Failed to update size for repository: %v", err)
+		return fmt.Errorf("initial repository size: %w", err)
 	}
 
 	return nil
@@ -316,6 +318,14 @@ func CreateRepositoryDirectly(ctx context.Context, doer, owner *user_model.User,
 
 // createRepositoryInDB creates a repository for the user/organization.
 func createRepositoryInDB(ctx context.Context, doer, u *user_model.User, repo *repo_model.Repository, isFork bool) (err error) {
+	if u.IsOrganization() {
+		if !enterprise_model.AllowOrgRequest(ctx, u.ID, doer.ID) {
+			return util.ErrPermissionDenied
+		}
+		if err := enterprise_model.CheckRepoVisibility(ctx, u.ID, repo.IsPrivate); err != nil {
+			return err
+		}
+	}
 	if err = repo_model.IsUsableRepoName(repo.Name); err != nil {
 		return err
 	}
@@ -330,7 +340,13 @@ func createRepositoryInDB(ctx context.Context, doer, u *user_model.User, repo *r
 		}
 	}
 
+	if err = quota.LockInventory(ctx, u.ID); err != nil {
+		return err
+	}
 	if err = db.Insert(ctx, repo); err != nil {
+		return err
+	}
+	if err = quota.Consume(ctx, quota.Event{OwnerID: u.ID, ActorID: max(0, doer.ID), Resource: "repositories", Amount: 1, Source: "repository:create", ObjectKind: "repository", ObjectID: repo.ID}); err != nil {
 		return err
 	}
 	if err = repo_model.DeleteRedirect(ctx, u.ID, repo.Name); err != nil {

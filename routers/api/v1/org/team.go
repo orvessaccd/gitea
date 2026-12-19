@@ -106,6 +106,7 @@ func ListUserTeams(ctx *context.APIContext) {
 	listOptions := utils.GetListOptions(ctx)
 	teams, count, err := organization.SearchTeam(ctx, &organization.SearchTeamOptions{
 		ListOptions: listOptions,
+		Actor:       ctx.Doer,
 		UserID:      ctx.Doer.ID,
 	})
 	if err != nil {

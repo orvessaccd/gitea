@@ -469,6 +469,14 @@ func getWorkflowJobPayloadInfo(p *api.WorkflowJobPayload, linkFormatter linkForm
 // ToHook convert models.Webhook to api.Hook
 // This function is not part of the convert package to prevent an import cycle
 func ToHook(repoLink string, w *webhook_model.Webhook) (*api.Hook, error) {
+	return toHook(repoLink+"/settings/hooks", w)
+}
+
+func ToAdminHook(w *webhook_model.Webhook) (*api.Hook, error) {
+	return toHook(setting.AppURL+"-/AdminTools/hooks", w)
+}
+
+func toHook(baseLink string, w *webhook_model.Webhook) (*api.Hook, error) {
 	config := map[string]string{
 		"url":          w.URL,
 		"content_type": w.ContentType.Name(),
@@ -485,7 +493,7 @@ func ToHook(repoLink string, w *webhook_model.Webhook) (*api.Hook, error) {
 		ID:     w.ID,
 		Name:   w.Name,
 		Type:   w.Type,
-		URL:    fmt.Sprintf("%s/settings/hooks/%d", repoLink, w.ID),
+		URL:    fmt.Sprintf("%s/%d", baseLink, w.ID),
 		Active: w.IsActive,
 		Config: config,
 		Events: w.EventsArray(),

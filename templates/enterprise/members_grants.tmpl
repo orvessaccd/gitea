@@ -1,0 +1,132 @@
+{{$grantURL := printf "%s/members/collaborators" .Enterprise.Link}}
+{{if .Team}}
+	{{$grantURL = printf "%s/repositories" .Link}}
+{{end}}
+{{$canGrant := and .CanManageEnterprise (not .Enterprise.Suspended) (not .ExternalBlocked)}}
+{{$hasEdit := false}}
+{{if .ExternalBlocked}}
+	<div class="ui warning message">{{ctx.Locale.Tr "enterprise.members.external_blocked"}}</div>
+{{end}}
+<h4 class="ui top attached header flex-left-right tw-flex-wrap tw-gap-2">
+	<span class="flex-text-block">
+		{{if .Team}}{{ctx.Locale.Tr "enterprise.nav.repositories"}}{{else}}{{ctx.Locale.Tr "enterprise.members.external"}}{{end}}
+		<span class="ui small label">{{.Total}}</span>
+	</span>
+	{{if $canGrant}}
+		<button type="button" class="ui primary tiny button show-modal" data-modal="#enterprise-grant">{{svg "octicon-plus"}} {{ctx.Locale.Tr "enterprise.members.grant"}}</button>
+	{{end}}
+</h4>
+{{if or .Keyword .SelectedFilter .Grants}}
+	{{template "enterprise/members_search" .}}
+{{end}}
+<div class="ui attached segment">
+	<div class="flex-divided-list items-with-main">
+		{{range .Grants}}
+			{{$date := index $.GrantDates .ID}}
+			<div class="item tw-items-center">
+				<div class="item-leading">
+					{{if $.Team}}
+						{{ctx.AvatarUtils.Avatar .Repository.Owner 32}}
+					{{else}}
+						<a href="{{.User.HomeLink}}">{{ctx.AvatarUtils.Avatar .User 32}}</a>
+					{{end}}
+				</div>
+				<div class="item-main">
+					<div class="item-header tw-items-center">
+						<div class="item-title">
+							{{if not $.Team}}{{template "shared/user/name" .User}}{{end}}
+							{{template "enterprise/members_repository" .Repository}}
+						</div>
+						{{if .CanRevoke}}
+							{{$target := ""}}
+							{{if $.Team}}{{$target = $.Team.Name}}{{else}}{{$target = .User.Name}}{{end}}
+							<div class="flex-text-block tw-flex-wrap">
+								{{if $canGrant}}
+									{{$hasEdit = true}}
+									{{$action := Iif .Expired "enterprise.people.renew_grant" "enterprise.people.edit_grant"}}
+									<button type="button" class="ui basic tiny button show-modal" data-modal="#enterprise-edit-grant"
+										data-modal-grant-title="{{ctx.Locale.Tr $action}}"
+										data-modal-grant-id.value="{{.ID}}" data-modal-grant-target="{{$target}}"
+										data-modal-grant-repository="{{.Repository.FullName}}"
+										data-modal-edit-read.checked="{{eq .AccessMode.ToString "read"}}"
+										data-modal-edit-write.checked="{{eq .AccessMode.ToString "write"}}"
+										data-modal-edit-expires.value="{{$date}}">
+										{{if .Expired}}{{ctx.Locale.Tr "enterprise.people.renew_grant"}}{{else}}{{ctx.Locale.Tr "edit"}}{{end}}
+									</button>
+								{{end}}
+								<button type="button" class="ui basic red tiny button link-action" data-url="{{$grantURL}}/{{.ID}}/revoke" data-modal-confirm="{{ctx.Locale.Tr "enterprise.people.revoke_prompt" $target .Repository.FullName}}">{{ctx.Locale.Tr "enterprise.members.revoke"}}</button>
+							</div>
+						{{else if $.CanManageEnterprise}}
+							<span class="muted flex-text-inline">{{svg "octicon-lock" 14}} {{ctx.Locale.Tr "enterprise.people.requires_repo_admin"}}</span>
+						{{end}}
+					</div>
+					<div class="item-body">
+						<span class="flex-text-inline">{{svg "octicon-shield-lock" 14}} {{ctx.Locale.Tr (printf "repo.settings.collaboration.%s" .AccessMode.ToString)}}</span>
+						{{if .Expired}}
+							<span class="ui basic orange small label">{{ctx.Locale.Tr "expired"}}</span>
+						{{end}}
+						{{if $date}}
+							<span class="flex-text-inline" data-tooltip-content="{{$.Enterprise.TimeZone}}">{{svg "octicon-clock" 14}} {{ctx.Locale.Tr "enterprise.people.through" $date}}</span>
+						{{else}}
+							<span>{{ctx.Locale.Tr "enterprise.people.permanent"}}</span>
+						{{end}}
+					</div>
+				</div>
+			</div>
+		{{else}}
+			<div class="item">{{if or .Keyword .SelectedFilter}}{{ctx.Locale.Tr "search.no_results"}}{{else}}{{ctx.Locale.Tr "enterprise.members.no_grants"}}{{end}}</div>
+		{{end}}
+	</div>
+</div>
+{{template "base/paginate" .}}
+{{if $canGrant}}
+	<dialog class="modal-dialog" id="enterprise-grant">
+		<div class="header">
+			{{ctx.Locale.Tr "enterprise.members.grant"}}
+			<button type="button" class="close-modal"></button>
+		</div>
+		<form class="ui form form-fetch-action" method="post" action="{{$grantURL}}">
+			<div class="content">
+				{{if .Team}}
+					<p class="flex-text-block tw-break-anywhere">{{svg "octicon-people"}} {{ctx.Locale.Tr "enterprise.people.team_grant_scope" .Team.Name}}</p>
+				{{else}}
+					<p class="flex-text-block tw-break-anywhere">{{template "enterprise/avatar" .Enterprise}} {{.Enterprise.Name}}</p>
+					{{template "enterprise/members_user_search" .}}
+					<p class="help">{{ctx.Locale.Tr "enterprise.people.external_scope"}}</p>
+				{{end}}
+				<div class="required field">
+					<label for="repository">{{ctx.Locale.Tr "repository"}}</label>
+					<div class="ui search" data-global-init="initSearchRepoBox" data-uid="0" data-full-name="true">
+						<div class="ui input tw-w-full">
+							<input class="prompt" id="repository" name="repository" placeholder="{{ctx.Locale.Tr "search.repo_kind"}}" autocomplete="off" required>
+						</div>
+					</div>
+					<p class="help">{{ctx.Locale.Tr "enterprise.people.repository_hint"}}</p>
+				</div>
+				{{template "enterprise/members_grant_fields" dict "Prefix" "grant" "Zone" .Enterprise.TimeZone "Today" .Today}}
+			</div>
+			{{template "base/modal_actions_confirm" dict "ModalButtonTypes" "confirm" "ModalButtonOkText" (ctx.Locale.Tr "enterprise.people.grant_access")}}
+		</form>
+	</dialog>
+	{{if $hasEdit}}
+		<dialog class="modal-dialog" id="enterprise-edit-grant">
+			<div class="header">
+				<span class="grant-title"></span>
+				<button type="button" class="close-modal"></button>
+			</div>
+			<form class="ui form form-fetch-action" method="post" action="{{$grantURL}}">
+				<input type="hidden" name="grant_id" id="grant-id">
+				<div class="content">
+					<p class="flex-text-block tw-flex-wrap tw-break-anywhere">
+						{{if .Team}}{{svg "octicon-people"}}{{else}}{{svg "octicon-person"}}{{end}}
+						<strong class="grant-target tw-break-anywhere"></strong>
+						{{svg "octicon-arrow-right" 14}}
+						<span class="grant-repository tw-break-anywhere"></span>
+					</p>
+					{{template "enterprise/members_grant_fields" dict "Prefix" "edit" "Zone" .Enterprise.TimeZone "Today" .Today}}
+				</div>
+				{{template "base/modal_actions_confirm" dict "ModalButtonTypes" "confirm" "ModalButtonOkText" (ctx.Locale.Tr "enterprise.people.save_access")}}
+			</form>
+		</dialog>
+	{{end}}
+{{end}}

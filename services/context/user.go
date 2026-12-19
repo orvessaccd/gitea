@@ -27,7 +27,9 @@ func ReqContextUserVisibleToDoer() func(ctx *Context) {
 	return func(ctx *Context) {
 		if !isProfileVisibleToDoer(ctx, ctx.ContextUser, ctx.Doer) {
 			ctx.NotFound()
+			return
 		}
+		prepareEnterpriseWebPath(ctx, ctx.ContextUser)
 	}
 }
 
@@ -54,18 +56,27 @@ func userAssignment(ctx *Base, doer *user_model.User, errCb func(error)) (contex
 	} else {
 		var err error
 		contextUser, err = user_model.GetUserByName(ctx, username)
-		if err != nil {
-			if errors.Is(err, util.ErrNotExist) {
-				if redirectUserID, err := user_model.LookupUserRedirect(ctx, username); err == nil {
-					RedirectToUser(ctx, doer, username, redirectUserID)
-				} else if errors.Is(err, util.ErrNotExist) {
+		if errors.Is(err, util.ErrNotExist) {
+			redirectUserID, err := user_model.LookupUserRedirect(ctx, username)
+			if err != nil {
+				if errors.Is(err, util.ErrNotExist) {
 					errCb(util.NewNotExistErrorf("user not found"))
 				} else {
 					errCb(fmt.Errorf("LookupUserRedirect: %w", err))
 				}
-			} else {
-				errCb(fmt.Errorf("GetUserByName: %w", err))
+				return nil
 			}
+			if ctx.PathParamRaw("reponame") == "" {
+				contextUser = enterpriseOrgAlias(GetWebContext(ctx), redirectUserID)
+			}
+			if contextUser == nil {
+				if !ctx.Written() {
+					RedirectToUser(ctx, doer, username, redirectUserID)
+				}
+				return nil
+			}
+		} else if err != nil {
+			errCb(fmt.Errorf("GetUserByName: %w", err))
 			return nil
 		}
 	}

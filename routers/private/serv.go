@@ -9,6 +9,7 @@ import (
 
 	asymkey_model "gitea.dev/models/asymkey"
 	deploykey_model "gitea.dev/models/deploykey"
+	enterprise_model "gitea.dev/models/enterprise"
 	"gitea.dev/models/perm"
 	access_model "gitea.dev/models/perm/access"
 	repo_model "gitea.dev/models/repo"
@@ -70,6 +71,7 @@ func ServCommand(ctx *context.PrivateContext) {
 	reqOwnerName := ctx.PathParam("owner")
 	reqRepoName := ctx.PathParam("repo")
 	mode := perm.AccessMode(ctx.FormInt("mode"))
+	upload := mode > perm.AccessModeRead
 	verb := ctx.FormString("verb")
 
 	// Set the basic parts of the results to return
@@ -220,6 +222,12 @@ func ServCommand(ctx *context.PrivateContext) {
 		}
 	}
 
+	// Internal requests from serv use the SSH peer address, not the loopback connection.
+	enterprise_model.SetRequestIP(ctx, ctx.Req.Header.Get("X-Real-IP"))
+	if owner.IsOrganization() && !enterprise_model.AllowOrgRequest(ctx, owner.ID, user.ID) {
+		ctx.PrivateUserErrorf(http.StatusNotFound, "Cannot find repository %s", repoLogName)
+		return
+	}
 	results.UserID = user.ID
 	results.UserName = user.Name
 	if !user.KeepEmailPrivate {
@@ -239,7 +247,7 @@ func ServCommand(ctx *context.PrivateContext) {
 	if repo != nil &&
 		(mode > perm.AccessModeRead ||
 			repo.IsPrivate ||
-			owner.Visibility.IsPrivate() ||
+			!owner.Visibility.IsPublic() ||
 			user.IsRestricted ||
 			setting.Service.RequireSignInViewStrict) {
 		// Because of the special ref "refs/for" (AGit) we will need to delay write permission check,
@@ -301,6 +309,12 @@ func ServCommand(ctx *context.PrivateContext) {
 
 	gitRepo := util.Iif(results.IsWiki, repo.WikiStorageRepo(), repo.CodeStorageRepo())
 	results.RepoStoragePath = gitrepo.RepoLocalPath(gitRepo)
+	if verb != git.CmdVerbLfsAuthenticate {
+		results.Traffic = admitSSHTraffic(ctx, repo, user, verb, upload)
+		if ctx.Written() {
+			return
+		}
+	}
 	log.Debug("Serv Results: %+v", results)
 	ctx.JSON(http.StatusOK, results)
 	// We will update the keys in a different call.

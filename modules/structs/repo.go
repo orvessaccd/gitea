@@ -130,7 +130,11 @@ type Repository struct {
 	IssuesCreationRestriction string `json:"issues_creation_restriction"`
 	AvatarURL                 string `json:"avatar_url"`
 	Internal                  bool   `json:"internal"`
-	MirrorInterval            string `json:"mirror_interval"`
+	// Owner visibility is independent of the legacy internal flag.
+	OwnerVisibility VisibilityString `json:"owner_visibility,omitempty"`
+	// ID of the owner's parent enterprise when visible to the caller.
+	OwnerEnterpriseID int64  `json:"owner_enterprise_id,omitempty"`
+	MirrorInterval    string `json:"mirror_interval"`
 	// ObjectFormatName of the underlying git repository
 	ObjectFormatName ObjectFormatName `json:"object_format_name"`
 	// swagger:strfmt date-time

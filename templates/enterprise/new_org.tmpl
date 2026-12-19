@@ -1,0 +1,62 @@
+{{template "enterprise/layout_head" .}}
+{{$previous := .Enterprise.Link}}
+{{if not .FromOverview}}{{$previous = print $previous "/orgs"}}{{end}}
+{{$transfer := QueryBuild (print .Enterprise.Link "/manage/transfers") "target" .Enterprise.Slug}}
+{{if .FromOverview}}{{$transfer = QueryBuild $transfer "origin" "overview"}}{{end}}
+<h4 class="ui top attached header flex-left-right tw-flex-wrap tw-gap-2">
+	<span class="tw-break-anywhere">{{ctx.Locale.Tr "enterprise.portal.create_org_here" .Enterprise.Name}}</span>
+	<a class="muted flex-text-inline" href="{{$previous}}">{{svg "octicon-arrow-left"}} {{if .FromOverview}}{{ctx.Locale.Tr "enterprise.transfer.back_overview"}}{{else}}{{ctx.Locale.Tr "enterprise.transfer.back_orgs"}}{{end}}</a>
+</h4>
+<div class="ui attached segment">
+	<p class="flex-text-block tw-flex-wrap tw-text-text-light">
+		{{ctx.Locale.Tr "enterprise.create.existing_org"}}
+		<a class="flex-text-inline" href="{{$transfer}}">{{svg "octicon-arrow-switch" 14}} {{ctx.Locale.Tr "enterprise.create.transfer_existing"}}</a>
+	</p>
+	<form class="ui form form-fetch-action" method="post" action="{{.Link}}">
+		<div class="required field">
+			<label for="org_name">{{ctx.Locale.Tr "org.org_name_holder"}}</label>
+			<input id="org_name" name="org_name" maxlength="40" aria-describedby="org-name-help" autocomplete="off" spellcheck="false" autofocus required>
+			<p class="help" id="org-name-help">{{ctx.Locale.Tr "enterprise.portal.org_name_help"}}</p>
+		</div>
+		<div class="field">
+			<label for="full_name">{{ctx.Locale.Tr "org.org_full_name_holder"}}</label>
+			<input id="full_name" name="full_name" maxlength="100">
+		</div>
+		<div class="field">
+			<label for="description">{{ctx.Locale.Tr "org.org_desc"}}</label>
+			<textarea id="description" name="description" maxlength="255" rows="2"></textarea>
+		</div>
+		<div class="required field">
+			<label id="org-visibility">{{ctx.Locale.Tr "org.settings.visibility"}}</label>
+			<div class="tw-flex tw-flex-col tw-gap-3" role="radiogroup" aria-labelledby="org-visibility">
+				<div class="ui radio checkbox">
+					<input id="visibility-private" name="visibility" type="radio" value="private" {{if eq .Enterprise.DefaultVisibility "private"}}checked{{end}}>
+					<label for="visibility-private">{{ctx.Locale.Tr "org.settings.visibility.private"}}</label>
+				</div>
+				<div class="ui radio checkbox">
+					<input id="visibility-internal" name="visibility" type="radio" value="internal" {{if eq .Enterprise.DefaultVisibility "internal"}}checked{{end}}>
+					<label for="visibility-internal">{{ctx.Locale.Tr "org.settings.visibility.internal"}}</label>
+				</div>
+				<div class="ui radio checkbox">
+					<input id="visibility-limited" name="visibility" type="radio" value="limited" {{if eq .Enterprise.DefaultVisibility "limited"}}checked{{end}}>
+					<label for="visibility-limited">{{ctx.Locale.Tr "org.settings.visibility.limited"}}</label>
+				</div>
+				<div class="ui radio checkbox">
+					<input id="visibility-public" name="visibility" type="radio" value="public" {{if eq .Enterprise.DefaultVisibility "public"}}checked{{end}}>
+					<label for="visibility-public">{{ctx.Locale.Tr "org.settings.visibility.public"}}</label>
+				</div>
+			</div>
+		</div>
+		<div class="field">
+			<div class="ui checkbox">
+				<input id="repo-admin-change-team-access" type="checkbox" name="repo_admin_change_team_access" checked>
+				<label for="repo-admin-change-team-access">{{ctx.Locale.Tr "org.settings.repoadminchangeteam"}}</label>
+			</div>
+		</div>
+		<div class="flex-text-block tw-flex-wrap">
+			<button type="submit" class="ui primary button">{{ctx.Locale.Tr "org.create_org"}}</button>
+			<a class="ui button" href="{{$previous}}">{{ctx.Locale.Tr "cancel"}}</a>
+		</div>
+	</form>
+</div>
+{{template "enterprise/layout_footer" .}}

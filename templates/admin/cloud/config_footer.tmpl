@@ -1,0 +1,6 @@
+{{template "base/paginate" .}}
+{{if .CloudConfigTotal}}
+	{{template "admin/cloud/config_confirmation" dict "Root" . "Op" "enable"}}
+	{{template "admin/cloud/config_confirmation" dict "Root" . "Op" "disable"}}
+	{{template "admin/cloud/config_confirmation" dict "Root" . "Op" "delete"}}
+{{end}}

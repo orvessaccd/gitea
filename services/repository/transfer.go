@@ -11,11 +11,13 @@ import (
 	actions_model "gitea.dev/models/actions"
 	audit_model "gitea.dev/models/audit"
 	"gitea.dev/models/db"
+	enterprise_model "gitea.dev/models/enterprise"
 	issues_model "gitea.dev/models/issues"
 	"gitea.dev/models/organization"
 	"gitea.dev/models/perm"
 	access_model "gitea.dev/models/perm/access"
 	project_model "gitea.dev/models/project"
+	"gitea.dev/models/quota"
 	repo_model "gitea.dev/models/repo"
 	user_model "gitea.dev/models/user"
 	"gitea.dev/modules/git"
@@ -40,6 +42,26 @@ func IsRepositoryLimitReached(err error) bool {
 
 func getRepoWorkingLockKey(repoID int64) string {
 	return fmt.Sprintf("repo_working_%d", repoID)
+}
+
+// Check both ends with the current actor. A recipient accepting a pending
+// transfer has a different session from the user who requested it.
+func checkTransferSecurity(ctx context.Context, repo *repo_model.Repository, recipient *user_model.User, actorID int64) error {
+	if repo.Owner.IsOrganization() && !enterprise_model.AllowOrgRequest(ctx, repo.OwnerID, actorID) {
+		return util.ErrPermissionDenied
+	}
+	if recipient.IsOrganization() {
+		if !enterprise_model.AllowOrgRequest(ctx, recipient.ID, actorID) {
+			return util.ErrPermissionDenied
+		}
+		if err := enterprise_model.CheckRepoVisibility(ctx, recipient.ID, repo.IsPrivate); err != nil {
+			return err
+		}
+	}
+	if repo.IsFork && (repo.IsPrivate || !repo.Owner.Visibility.IsPublic()) {
+		return enterprise_model.CheckExternalFork(ctx, repo.OwnerID, recipient.ID)
+	}
+	return nil
 }
 
 // AcceptTransferOwnership transfers all corresponding setting from old user to new one.
@@ -71,6 +93,12 @@ func AcceptTransferOwnership(ctx context.Context, repo *repo_model.Repository, d
 		}
 
 		if !repoTransfer.CanUserAcceptOrRejectTransfer(ctx, doer) {
+			return util.ErrPermissionDenied
+		}
+		if err := checkTransferSecurity(ctx, repo, repoTransfer.Recipient, doer.ID); err != nil {
+			return err
+		}
+		if repoTransfer.RecipientAccessGranted && repo.Owner.IsOrganization() && !enterprise_model.AllowOrgCollaborator(ctx, repo.OwnerID, repoTransfer.Recipient.ID) {
 			return util.ErrPermissionDenied
 		}
 
@@ -167,17 +195,30 @@ func transferOwnership(ctx context.Context, doer *user_model.User, newOwnerName 
 
 	oldOwner := repo.Owner
 	oldOwnerName = oldOwner.Name
+	// Acquire both ledgers in a stable order before moving repository-owned resources.
+	for _, id := range []int64{min(oldOwner.ID, newOwner.ID), max(oldOwner.ID, newOwner.ID)} {
+		if err := quota.LockInventory(ctx, id); err != nil {
+			return err
+		}
+	}
 
-	// Note: we have to set value here to make sure recalculate accesses is based on
-	// new owner.
-	repo.OwnerID = newOwner.ID
-	repo.Owner = newOwner
-	repo.OwnerName = newOwner.Name
-
-	// Update repository.
-	if err := repo_model.UpdateRepositoryColsNoAutoTime(ctx, repo, "owner_id", "owner_name"); err != nil {
+	// Keep the caller's repository unchanged when the recipient cannot admit it.
+	target := new(*repo)
+	target.OwnerID, target.Owner, target.OwnerName = newOwner.ID, newOwner, newOwner.Name
+	if err := repo_model.UpdateRepositoryColsNoAutoTime(ctx, target, "owner_id", "owner_name"); err != nil {
 		return fmt.Errorf("update owner: %w", err)
 	}
+	if err := refreshRepositoryInventory(ctx, oldOwner.ID, repo.ID, doer.ID, false); err != nil {
+		return err
+	}
+	if err := refreshRepositoryInventory(ctx, newOwner.ID, repo.ID, doer.ID, true); err != nil {
+		return err
+	}
+	if err := actions_model.MoveExecutionQuota(ctx, repo.ID, newOwner.ID); err != nil {
+		return err
+	}
+	// Access recalculation below must use the recipient.
+	repo.OwnerID, repo.Owner, repo.OwnerName = target.OwnerID, target.Owner, target.OwnerName
 
 	// mirror addresses were chosen under the old owner, the new owner's key must not follow them unasked
 	if err := repo_model.UnbindOwnerSSHKey(ctx, repo.ID); err != nil {
@@ -186,6 +227,12 @@ func transferOwnership(ctx context.Context, doer *user_model.User, newOwnerName 
 
 	if err := actions_model.PruneRunnerAccessOutsideOwner(ctx, repo.ID); err != nil {
 		return fmt.Errorf("prune runner access: %w", err)
+	}
+	if err := enterprise_model.RemoveRepositoryGrants(ctx, repo.ID); err != nil {
+		return fmt.Errorf("remove enterprise grants: %w", err)
+	}
+	if err := enterprise_model.RemoveRepositoryActions(ctx, repo.ID); err != nil {
+		return fmt.Errorf("remove shared Actions grants: %w", err)
 	}
 
 	// Remove redundant collaborators.
@@ -462,11 +509,17 @@ func StartRepositoryTransfer(ctx context.Context, doer, newOwner *user_model.Use
 	if !doer.CanForkRepoIn(newOwner) {
 		return LimitReachedError{Limit: newOwner.MaxCreationLimit()}
 	}
+	if err := repo.LoadOwner(ctx); err != nil {
+		return err
+	}
 
 	var isDirectTransfer bool
 	oldOwner := repo.Owner
 
 	if err := db.WithTx(ctx, func(ctx context.Context) error {
+		if err := checkTransferSecurity(ctx, repo, newOwner, doer.ID); err != nil {
+			return err
+		}
 		// Admin is always allowed to transfer || user transfer repo back to his account,
 		// then it will transfer directly without acceptance.
 		if doer.IsAdmin || doer.ID == newOwner.ID {
@@ -497,6 +550,9 @@ func StartRepositoryTransfer(ctx context.Context, doer, newOwner *user_model.Use
 		}
 		grantRecipientTempAccess := !hasAccess
 		if grantRecipientTempAccess {
+			if repo.Owner.IsOrganization() && !enterprise_model.AllowOrgCollaborator(ctx, repo.OwnerID, newOwner.ID) {
+				return util.ErrPermissionDenied
+			}
 			if err := db.Insert(ctx, &repo_model.Collaboration{RepoID: repo.ID, UserID: newOwner.ID, Mode: perm.AccessModeRead}); err != nil {
 				return err
 			}

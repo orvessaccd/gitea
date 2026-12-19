@@ -1,8 +1,12 @@
-<div class="flex-container-nav">
+<details class="flex-container-nav settings-nav" open data-global-init="initCompactSettingsNav">
+	{{template "shared/settings_nav_summary" (ctx.Locale.Tr "user.settings")}}
 	<div class="ui fluid vertical menu">
-		<div class="header item">{{ctx.Locale.Tr "user.settings"}}</div>
+		<div class="header item not-mobile">{{ctx.Locale.Tr "user.settings"}}</div>
 		<a class="{{if .PageIsSettingsProfile}}active {{end}}item" href="{{AppSubUrl}}/user/settings">
 			{{ctx.Locale.Tr "settings.profile"}}
+		</a>
+		<a class="{{if .PageIsSettingsUsage}}active {{end}}item" href="{{AppSubUrl}}/user/settings/usage">
+			{{ctx.Locale.Tr "usage.title"}}
 		</a>
 		{{if not ($.UserDisabledFeatures.Contains "manage_credentials" "deletion")}}
 		<a class="{{if .PageIsSettingsAccount}}active {{end}}item" href="{{AppSubUrl}}/user/settings/account">
@@ -78,4 +82,4 @@
 			{{ctx.Locale.Tr "settings.repos"}}
 		</a>
 	</div>
-</div>
+</details>

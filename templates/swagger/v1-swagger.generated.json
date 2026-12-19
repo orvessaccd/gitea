@@ -1081,6 +1081,838 @@
         }
       }
     },
+    "/admin/quotas/audit": {
+      "get": {
+        "produces": [
+          "application/json"
+        ],
+        "tags": [
+          "admin"
+        ],
+        "summary": "List quota management operations",
+        "operationId": "adminListQuotaAudit",
+        "parameters": [
+          {
+            "type": "boolean",
+            "description": "Set true to list records from all accounts. Omit both account IDs.",
+            "name": "site",
+            "in": "query"
+          },
+          {
+            "type": "integer",
+            "format": "int64",
+            "description": "User or organization ID. With enterprise_id, selects a child organization rule.",
+            "name": "owner_id",
+            "in": "query"
+          },
+          {
+            "type": "integer",
+            "format": "int64",
+            "description": "Enterprise ID. With owner_id, selects a child organization rule.",
+            "name": "enterprise_id",
+            "in": "query"
+          },
+          {
+            "type": "integer",
+            "description": "Page number, starting at 1",
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "type": "integer",
+            "description": "Number of results per page",
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/responses/QuotaPolicyChangeList"
+          },
+          "default": {
+            "$ref": "#/responses/error"
+          }
+        }
+      }
+    },
+    "/admin/quotas/events": {
+      "get": {
+        "produces": [
+          "application/json"
+        ],
+        "tags": [
+          "admin"
+        ],
+        "summary": "List usage entries for one owner or enterprise",
+        "operationId": "adminListQuotaEvents",
+        "parameters": [
+          {
+            "type": "integer",
+            "format": "int64",
+            "description": "User or organization ID. Supply exactly one account ID.",
+            "name": "owner_id",
+            "in": "query"
+          },
+          {
+            "type": "integer",
+            "format": "int64",
+            "description": "Enterprise ID. Supply exactly one account ID.",
+            "name": "enterprise_id",
+            "in": "query"
+          },
+          {
+            "type": "string",
+            "description": "Billing month in YYYY-MM format. Defaults to all months.",
+            "name": "month",
+            "in": "query"
+          },
+          {
+            "type": "string",
+            "description": "Resource key in base units. Selecting storage_byte_seconds and a month includes open intervals with ID zero.",
+            "name": "resource",
+            "in": "query"
+          },
+          {
+            "type": "string",
+            "description": "Exact source name",
+            "name": "source",
+            "in": "query"
+          },
+          {
+            "type": "integer",
+            "format": "int64",
+            "description": "Filter a pool by organization ID",
+            "name": "child_id",
+            "in": "query"
+          },
+          {
+            "type": "integer",
+            "format": "int64",
+            "description": "Repository ID",
+            "name": "repo_id",
+            "in": "query"
+          },
+          {
+            "type": "integer",
+            "format": "int64",
+            "description": "Acting user ID",
+            "name": "actor_id",
+            "in": "query"
+          },
+          {
+            "type": "integer",
+            "format": "int64",
+            "description": "Runner ID",
+            "name": "runner_id",
+            "in": "query"
+          },
+          {
+            "type": "integer",
+            "format": "int64",
+            "description": "Task ID",
+            "name": "task_id",
+            "in": "query"
+          },
+          {
+            "enum": [
+              "attachment",
+              "release_attachment",
+              "package_blob",
+              "package_version",
+              "lfs",
+              "artifact",
+              "task",
+              "repository"
+            ],
+            "type": "string",
+            "description": "Type of object referenced by the event",
+            "name": "object_kind",
+            "in": "query"
+          },
+          {
+            "type": "integer",
+            "format": "int64",
+            "description": "Numeric object ID. Requires object_kind.",
+            "name": "object_id",
+            "in": "query"
+          },
+          {
+            "type": "integer",
+            "format": "int64",
+            "description": "Inclusive upper ID for paging through settled events",
+            "name": "max_id",
+            "in": "query"
+          },
+          {
+            "type": "integer",
+            "description": "Page number, starting at 1",
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "type": "integer",
+            "description": "Number of results per page",
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/responses/QuotaEventList"
+          },
+          "default": {
+            "$ref": "#/responses/error"
+          }
+        }
+      },
+      "post": {
+        "consumes": [
+          "application/json"
+        ],
+        "tags": [
+          "admin"
+        ],
+        "summary": "Backfill measured monthly usage with a stable request key",
+        "operationId": "adminAddQuotaEvent",
+        "parameters": [
+          {
+            "type": "integer",
+            "format": "int64",
+            "description": "User or organization ID. Supply exactly one account ID.",
+            "name": "owner_id",
+            "in": "query"
+          },
+          {
+            "type": "integer",
+            "format": "int64",
+            "description": "Enterprise ID. Supply exactly one account ID.",
+            "name": "enterprise_id",
+            "in": "query"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/AddQuotaEventOption"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "$ref": "#/responses/empty"
+          },
+          "default": {
+            "$ref": "#/responses/error"
+          }
+        }
+      }
+    },
+    "/admin/quotas/events/{id}/reverse": {
+      "post": {
+        "consumes": [
+          "application/json"
+        ],
+        "tags": [
+          "admin"
+        ],
+        "summary": "Reverse one recorded event without deleting history",
+        "operationId": "adminReverseQuotaEvent",
+        "parameters": [
+          {
+            "type": "integer",
+            "format": "int64",
+            "description": "Ledger event ID",
+            "name": "id",
+            "in": "path",
+            "required": true
+          },
+          {
+            "type": "integer",
+            "format": "int64",
+            "description": "User or organization ID. Supply exactly one account ID.",
+            "name": "owner_id",
+            "in": "query"
+          },
+          {
+            "type": "integer",
+            "format": "int64",
+            "description": "Enterprise ID. Supply exactly one account ID.",
+            "name": "enterprise_id",
+            "in": "query"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/ReverseQuotaEventOption"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "$ref": "#/responses/empty"
+          },
+          "default": {
+            "$ref": "#/responses/error"
+          }
+        }
+      }
+    },
+    "/admin/quotas/grants": {
+      "get": {
+        "produces": [
+          "application/json"
+        ],
+        "tags": [
+          "admin"
+        ],
+        "summary": "List direct quota adjustments and exemptions",
+        "operationId": "adminListQuotaGrants",
+        "parameters": [
+          {
+            "enum": [
+              "approved",
+              "revoked",
+              "expired"
+            ],
+            "type": "string",
+            "description": "Filter by adjustment status",
+            "name": "status",
+            "in": "query"
+          },
+          {
+            "type": "boolean",
+            "description": "Set true to list all direct site adjustments. Omit both account IDs.",
+            "name": "site",
+            "in": "query"
+          },
+          {
+            "type": "integer",
+            "format": "int64",
+            "description": "User or organization ID. Omit enterprise_id.",
+            "name": "owner_id",
+            "in": "query"
+          },
+          {
+            "type": "integer",
+            "format": "int64",
+            "description": "Enterprise ID. Omit owner_id.",
+            "name": "enterprise_id",
+            "in": "query"
+          },
+          {
+            "type": "integer",
+            "description": "Page number, starting at 1",
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "type": "integer",
+            "description": "Number of results per page",
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/responses/QuotaGrantList"
+          },
+          "default": {
+            "$ref": "#/responses/error"
+          }
+        }
+      },
+      "post": {
+        "consumes": [
+          "application/json"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "tags": [
+          "admin"
+        ],
+        "summary": "Apply a direct quota adjustment or exemption",
+        "operationId": "adminCreateQuotaGrant",
+        "parameters": [
+          {
+            "type": "integer",
+            "format": "int64",
+            "description": "User or organization ID. Supply exactly one account ID.",
+            "name": "owner_id",
+            "in": "query"
+          },
+          {
+            "type": "integer",
+            "format": "int64",
+            "description": "Enterprise ID. Supply exactly one account ID.",
+            "name": "enterprise_id",
+            "in": "query"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/CreateQuotaGrantOption"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "$ref": "#/responses/QuotaGrant"
+          },
+          "default": {
+            "$ref": "#/responses/error"
+          }
+        }
+      }
+    },
+    "/admin/quotas/grants/{id}/review": {
+      "post": {
+        "consumes": [
+          "application/json"
+        ],
+        "tags": [
+          "admin"
+        ],
+        "summary": "Revoke an active direct quota adjustment or exemption",
+        "operationId": "adminReviewQuotaGrant",
+        "parameters": [
+          {
+            "type": "integer",
+            "format": "int64",
+            "description": "Grant ID",
+            "name": "id",
+            "in": "path",
+            "required": true
+          },
+          {
+            "type": "integer",
+            "format": "int64",
+            "description": "User or organization ID. Supply exactly one account ID.",
+            "name": "owner_id",
+            "in": "query"
+          },
+          {
+            "type": "integer",
+            "format": "int64",
+            "description": "Enterprise ID. Supply exactly one account ID.",
+            "name": "enterprise_id",
+            "in": "query"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/ReviewQuotaGrantOption"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "$ref": "#/responses/empty"
+          },
+          "default": {
+            "$ref": "#/responses/error"
+          }
+        }
+      }
+    },
+    "/admin/quotas/health": {
+      "get": {
+        "produces": [
+          "application/json"
+        ],
+        "tags": [
+          "admin"
+        ],
+        "summary": "Get current site metering and reservation health",
+        "operationId": "adminGetQuotaHealth",
+        "responses": {
+          "200": {
+            "$ref": "#/responses/QuotaHealth"
+          },
+          "default": {
+            "$ref": "#/responses/error"
+          }
+        }
+      }
+    },
+    "/admin/quotas/plan": {
+      "put": {
+        "consumes": [
+          "application/json"
+        ],
+        "tags": [
+          "admin"
+        ],
+        "summary": "Assign a template or remove the current assignment",
+        "operationId": "adminAssignQuotaPlan",
+        "parameters": [
+          {
+            "type": "integer",
+            "format": "int64",
+            "description": "User or organization ID. Supply exactly one account ID.",
+            "name": "owner_id",
+            "in": "query"
+          },
+          {
+            "type": "integer",
+            "format": "int64",
+            "description": "Enterprise ID. Supply exactly one account ID.",
+            "name": "enterprise_id",
+            "in": "query"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/AssignQuotaPlanOption"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "$ref": "#/responses/empty"
+          },
+          "default": {
+            "$ref": "#/responses/error"
+          }
+        }
+      }
+    },
+    "/admin/quotas/policies": {
+      "get": {
+        "produces": [
+          "application/json"
+        ],
+        "tags": [
+          "admin"
+        ],
+        "summary": "List scoped rules, or site defaults and named templates",
+        "operationId": "adminListQuotaPolicies",
+        "parameters": [
+          {
+            "type": "boolean",
+            "description": "Set true for defaults or named templates. Omit both account IDs.",
+            "name": "site",
+            "in": "query"
+          },
+          {
+            "type": "integer",
+            "format": "int64",
+            "description": "User or organization ID. With enterprise_id, selects a child organization rule.",
+            "name": "owner_id",
+            "in": "query"
+          },
+          {
+            "type": "integer",
+            "format": "int64",
+            "description": "Enterprise ID. With owner_id, selects a child organization rule.",
+            "name": "enterprise_id",
+            "in": "query"
+          },
+          {
+            "type": "integer",
+            "description": "Page number, starting at 1",
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "type": "integer",
+            "description": "Number of results per page",
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/responses/QuotaPolicyList"
+          },
+          "default": {
+            "$ref": "#/responses/error"
+          }
+        }
+      }
+    },
+    "/admin/quotas/policies/{resource}": {
+      "put": {
+        "consumes": [
+          "application/json"
+        ],
+        "tags": [
+          "admin"
+        ],
+        "summary": "Replace a resource rule, or remove it with mode inherit",
+        "operationId": "adminSetQuotaPolicy",
+        "parameters": [
+          {
+            "type": "string",
+            "description": "Resource key in base units",
+            "name": "resource",
+            "in": "path",
+            "required": true
+          },
+          {
+            "type": "boolean",
+            "description": "Set true for defaults or named templates. Omit both account IDs.",
+            "name": "site",
+            "in": "query"
+          },
+          {
+            "type": "integer",
+            "format": "int64",
+            "description": "User or organization ID. With enterprise_id, selects a child organization rule.",
+            "name": "owner_id",
+            "in": "query"
+          },
+          {
+            "type": "integer",
+            "format": "int64",
+            "description": "Enterprise ID. With owner_id, selects a child organization rule.",
+            "name": "enterprise_id",
+            "in": "query"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/SetQuotaPolicyOption"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "$ref": "#/responses/empty"
+          },
+          "default": {
+            "$ref": "#/responses/error"
+          }
+        }
+      }
+    },
+    "/admin/quotas/recalculate": {
+      "post": {
+        "consumes": [
+          "application/json"
+        ],
+        "tags": [
+          "admin"
+        ],
+        "summary": "Rebuild one monthly balance from recorded usage",
+        "operationId": "adminRecalculateQuota",
+        "parameters": [
+          {
+            "type": "integer",
+            "format": "int64",
+            "description": "User or organization ID. Supply exactly one account ID.",
+            "name": "owner_id",
+            "in": "query"
+          },
+          {
+            "type": "integer",
+            "format": "int64",
+            "description": "Enterprise ID. Supply exactly one account ID.",
+            "name": "enterprise_id",
+            "in": "query"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/RecalculateQuotaOption"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "$ref": "#/responses/empty"
+          },
+          "default": {
+            "$ref": "#/responses/error"
+          }
+        }
+      }
+    },
+    "/admin/quotas/runner-rates": {
+      "get": {
+        "produces": [
+          "application/json"
+        ],
+        "tags": [
+          "admin"
+        ],
+        "summary": "List site runner multipliers",
+        "operationId": "adminListQuotaRunnerRates",
+        "parameters": [
+          {
+            "type": "integer",
+            "description": "Page number, starting at 1",
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "type": "integer",
+            "description": "Number of results per page",
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/responses/QuotaRunnerRateList"
+          },
+          "default": {
+            "$ref": "#/responses/error"
+          }
+        }
+      },
+      "put": {
+        "consumes": [
+          "application/json"
+        ],
+        "tags": [
+          "admin"
+        ],
+        "summary": "Set a multiplier for a runner group, label and hosting type",
+        "operationId": "adminSetQuotaRunnerRate",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/SetQuotaRunnerRateOption"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "$ref": "#/responses/empty"
+          },
+          "default": {
+            "$ref": "#/responses/error"
+          }
+        }
+      }
+    },
+    "/admin/quotas/runner-rates/{id}": {
+      "delete": {
+        "consumes": [
+          "application/json"
+        ],
+        "tags": [
+          "admin"
+        ],
+        "summary": "Remove a runner multiplier",
+        "operationId": "adminDeleteQuotaRunnerRate",
+        "parameters": [
+          {
+            "type": "integer",
+            "format": "int64",
+            "description": "Runner rate ID",
+            "name": "id",
+            "in": "path",
+            "required": true
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/DeleteQuotaRunnerRateOption"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "$ref": "#/responses/empty"
+          },
+          "default": {
+            "$ref": "#/responses/error"
+          }
+        }
+      }
+    },
+    "/admin/quotas/traffic": {
+      "post": {
+        "consumes": [
+          "application/json"
+        ],
+        "tags": [
+          "admin"
+        ],
+        "summary": "Record one measured transfer from trusted gateway or object storage logs",
+        "operationId": "adminImportQuotaTraffic",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/QuotaTrafficEvent"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "$ref": "#/responses/empty"
+          },
+          "default": {
+            "$ref": "#/responses/error"
+          }
+        }
+      }
+    },
+    "/admin/quotas/usage": {
+      "get": {
+        "produces": [
+          "application/json"
+        ],
+        "tags": [
+          "admin"
+        ],
+        "summary": "Get current or monthly usage for one owner or enterprise",
+        "operationId": "adminGetQuotaUsage",
+        "parameters": [
+          {
+            "type": "integer",
+            "format": "int64",
+            "description": "User or organization ID. Supply exactly one account ID.",
+            "name": "owner_id",
+            "in": "query"
+          },
+          {
+            "type": "integer",
+            "format": "int64",
+            "description": "Enterprise ID. Supply exactly one account ID.",
+            "name": "enterprise_id",
+            "in": "query"
+          },
+          {
+            "type": "string",
+            "description": "Billing month in YYYY-MM format. Defaults to the current month.",
+            "name": "month",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/responses/QuotaUsageSummary"
+          },
+          "default": {
+            "$ref": "#/responses/error"
+          }
+        }
+      }
+    },
     "/admin/users": {
       "get": {
         "produces": [
@@ -26389,6 +27221,55 @@
       },
       "x-go-package": "gitea.dev/modules/structs"
     },
+    "AddQuotaEventOption": {
+      "type": "object",
+      "title": "AddQuotaEventOption records previously unmetered consumption, using a stable key for retries.",
+      "required": [
+        "key",
+        "resource",
+        "at",
+        "reason"
+      ],
+      "properties": {
+        "actor_id": {
+          "description": "User who consumed the resource. Omit or set to zero if unknown. Must be the account owner or a current organization or enterprise member.",
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "ActorID"
+        },
+        "amount": {
+          "description": "Positive amount in base units. Required unless amount_exact is provided.",
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "Amount"
+        },
+        "amount_exact": {
+          "description": "Positive storage_byte_seconds only. Up to 48 decimal digits. Overrides amount.",
+          "type": "string",
+          "x-go-name": "AmountExact"
+        },
+        "at": {
+          "description": "When this usage occurred, in RFC 3339 format.",
+          "type": "string",
+          "format": "date-time",
+          "x-go-name": "At"
+        },
+        "key": {
+          "type": "string",
+          "x-go-name": "Key"
+        },
+        "reason": {
+          "type": "string",
+          "x-go-name": "Reason"
+        },
+        "resource": {
+          "description": "A monthly resource, such as runner_seconds or download_bytes.",
+          "type": "string",
+          "x-go-name": "Resource"
+        }
+      },
+      "x-go-package": "gitea.dev/modules/structs"
+    },
     "AddTimeOption": {
       "description": "AddTimeOption options for adding time to an issue",
       "type": "object",
@@ -26534,6 +27415,31 @@
           "description": "Add a Signed-off-by trailer by the committer at the end of the commit log message.",
           "type": "boolean",
           "x-go-name": "Signoff"
+        }
+      },
+      "x-go-package": "gitea.dev/modules/structs"
+    },
+    "AssignQuotaPlanOption": {
+      "type": "object",
+      "title": "AssignQuotaPlanOption sets or removes the template assigned to an account.",
+      "required": [
+        "plan",
+        "reason"
+      ],
+      "properties": {
+        "expires_at": {
+          "type": "string",
+          "format": "date-time",
+          "x-go-name": "ExpiresAt"
+        },
+        "plan": {
+          "description": "Pass an empty string to remove an existing assignment.",
+          "type": "string",
+          "x-go-name": "Plan"
+        },
+        "reason": {
+          "type": "string",
+          "x-go-name": "Reason"
         }
       },
       "x-go-package": "gitea.dev/modules/structs"
@@ -28517,9 +29423,10 @@
           "enum": [
             "public",
             "limited",
-            "private"
+            "private",
+            "internal"
           ],
-          "x-go-enum-desc": "public VisibilityStringPublic\nlimited VisibilityStringLimited\nprivate VisibilityStringPrivate",
+          "x-go-enum-desc": "public VisibilityStringPublic\nlimited VisibilityStringLimited\nprivate VisibilityStringPrivate\ninternal VisibilityStringInternal",
           "x-go-name": "Visibility"
         },
         "website": {
@@ -28787,6 +29694,54 @@
           "description": "Whether to sync on every commit",
           "type": "boolean",
           "x-go-name": "SyncOnCommit"
+        }
+      },
+      "x-go-package": "gitea.dev/modules/structs"
+    },
+    "CreateQuotaGrantOption": {
+      "type": "object",
+      "title": "CreateQuotaGrantOption applies a direct quota adjustment or temporary exemption.",
+      "required": [
+        "resource",
+        "direct",
+        "reason"
+      ],
+      "properties": {
+        "amount": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "Amount"
+        },
+        "amount_exact": {
+          "description": "For storage_byte_seconds only. Up to 48 decimal digits, negative only for a direct adjustment. Overrides amount.",
+          "type": "string",
+          "x-go-name": "AmountExact"
+        },
+        "direct": {
+          "description": "Set to true to apply immediately. Omitted or false values are rejected.",
+          "type": "boolean",
+          "enum": [
+            true
+          ],
+          "x-go-name": "Direct"
+        },
+        "exempt": {
+          "description": "Exemptions require an expiry.",
+          "type": "boolean",
+          "x-go-name": "Exempt"
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time",
+          "x-go-name": "ExpiresAt"
+        },
+        "reason": {
+          "type": "string",
+          "x-go-name": "Reason"
+        },
+        "resource": {
+          "type": "string",
+          "x-go-name": "Resource"
         }
       },
       "x-go-package": "gitea.dev/modules/structs"
@@ -29174,9 +30129,10 @@
           "enum": [
             "public",
             "limited",
-            "private"
+            "private",
+            "internal"
           ],
-          "x-go-enum-desc": "public VisibilityStringPublic\nlimited VisibilityStringLimited\nprivate VisibilityStringPrivate",
+          "x-go-enum-desc": "public VisibilityStringPublic\nlimited VisibilityStringLimited\nprivate VisibilityStringPrivate\ninternal VisibilityStringInternal",
           "x-go-name": "Visibility"
         }
       },
@@ -29360,6 +30316,20 @@
           "description": "Add a Signed-off-by trailer by the committer at the end of the commit log message.",
           "type": "boolean",
           "x-go-name": "Signoff"
+        }
+      },
+      "x-go-package": "gitea.dev/modules/structs"
+    },
+    "DeleteQuotaRunnerRateOption": {
+      "type": "object",
+      "title": "DeleteQuotaRunnerRateOption documents the reason for removing a rate.",
+      "required": [
+        "reason"
+      ],
+      "properties": {
+        "reason": {
+          "type": "string",
+          "x-go-name": "Reason"
         }
       },
       "x-go-package": "gitea.dev/modules/structs"
@@ -29916,14 +30886,15 @@
           "x-go-name": "RepoAdminChangeTeamAccess"
         },
         "visibility": {
-          "description": "possible values are `public`, `limited` or `private`",
+          "description": "Possible values are public, limited, private and internal (enterprise organizations only).",
           "type": "string",
           "enum": [
             "public",
             "limited",
-            "private"
+            "private",
+            "internal"
           ],
-          "x-go-enum-desc": "public VisibilityStringPublic\nlimited VisibilityStringLimited\nprivate VisibilityStringPrivate",
+          "x-go-enum-desc": "public VisibilityStringPublic\nlimited VisibilityStringLimited\nprivate VisibilityStringPrivate\ninternal VisibilityStringInternal",
           "x-go-name": "Visibility"
         },
         "website": {
@@ -30563,9 +31534,10 @@
           "enum": [
             "public",
             "limited",
-            "private"
+            "private",
+            "internal"
           ],
-          "x-go-enum-desc": "public VisibilityStringPublic\nlimited VisibilityStringLimited\nprivate VisibilityStringPrivate",
+          "x-go-enum-desc": "public VisibilityStringPublic\nlimited VisibilityStringLimited\nprivate VisibilityStringPrivate\ninternal VisibilityStringInternal",
           "x-go-name": "Visibility"
         },
         "website": {
@@ -32596,6 +33568,12 @@
           "type": "string",
           "x-go-name": "Email"
         },
+        "enterprise_id": {
+          "description": "ID of the parent enterprise when visible to the caller",
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "EnterpriseID"
+        },
         "full_name": {
           "description": "The full display name of the organization",
           "type": "string",
@@ -32628,14 +33606,15 @@
           "x-go-name": "UserName"
         },
         "visibility": {
-          "description": "The visibility level of the organization (public, limited, private)",
+          "description": "The visibility level of the organization (public, limited, private, internal)",
           "type": "string",
           "enum": [
             "public",
             "limited",
-            "private"
+            "private",
+            "internal"
           ],
-          "x-go-enum-desc": "public VisibilityStringPublic\nlimited VisibilityStringLimited\nprivate VisibilityStringPrivate",
+          "x-go-enum-desc": "public VisibilityStringPublic\nlimited VisibilityStringLimited\nprivate VisibilityStringPrivate\ninternal VisibilityStringInternal",
           "x-go-name": "Visibility"
         },
         "website": {
@@ -33813,6 +34792,645 @@
       },
       "x-go-package": "gitea.dev/modules/structs"
     },
+    "QuotaEvent": {
+      "type": "object",
+      "title": "QuotaEvent is a single ledger entry in the selected account's usage history.",
+      "properties": {
+        "actor_id": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "ActorID"
+        },
+        "amount": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "Amount"
+        },
+        "amount_exact": {
+          "type": "string",
+          "x-go-name": "AmountExact"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time",
+          "x-go-name": "At"
+        },
+        "attempt": {
+          "description": "One for the first run, zero if unknown.",
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "Attempt"
+        },
+        "enterprise_id": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "EnterpriseID"
+        },
+        "id": {
+          "description": "Zero identifies an in-progress storage interval. Only settled entries can be reversed.",
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "ID"
+        },
+        "key": {
+          "type": "string",
+          "x-go-name": "Key"
+        },
+        "month": {
+          "type": "string",
+          "x-go-name": "Month"
+        },
+        "multiplier_milli": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "MultiplierMilli"
+        },
+        "object_id": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "ObjectID"
+        },
+        "object_kind": {
+          "description": "Stable object type and numeric ID. Empty and zero for aggregates or unknown objects.",
+          "type": "string",
+          "x-go-name": "ObjectKind"
+        },
+        "owner_id": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "OwnerID"
+        },
+        "parent_only": {
+          "description": "Enterprise pool adjustment that does not change the child organization's usage.",
+          "type": "boolean",
+          "x-go-name": "ParentOnly"
+        },
+        "policy_version": {
+          "type": "string",
+          "x-go-name": "PolicyVersion"
+        },
+        "raw_amount": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "RawAmount"
+        },
+        "repo_id": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "RepoID"
+        },
+        "resource": {
+          "type": "string",
+          "x-go-name": "Resource"
+        },
+        "runner_class": {
+          "description": "site, self, or empty if unknown.",
+          "type": "string",
+          "x-go-name": "RunnerClass"
+        },
+        "runner_id": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "RunnerID"
+        },
+        "source": {
+          "type": "string",
+          "x-go-name": "Source"
+        },
+        "start": {
+          "type": "string",
+          "format": "date-time",
+          "x-go-name": "Start"
+        },
+        "task_id": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "TaskID"
+        }
+      },
+      "x-go-package": "gitea.dev/modules/structs"
+    },
+    "QuotaGrant": {
+      "type": "object",
+      "title": "QuotaGrant is a direct allowance adjustment or temporary exemption.",
+      "properties": {
+        "actor_id": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "ActorID"
+        },
+        "amount": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "Amount"
+        },
+        "amount_exact": {
+          "type": "string",
+          "x-go-name": "AmountExact"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "x-go-name": "CreatedAt"
+        },
+        "enterprise_id": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "EnterpriseID"
+        },
+        "exempt": {
+          "type": "boolean",
+          "x-go-name": "Exempt"
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time",
+          "x-go-name": "ExpiresAt"
+        },
+        "id": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "ID"
+        },
+        "owner_id": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "OwnerID"
+        },
+        "reason": {
+          "type": "string",
+          "x-go-name": "Reason"
+        },
+        "resource": {
+          "type": "string",
+          "x-go-name": "Resource"
+        },
+        "review_reason": {
+          "type": "string",
+          "x-go-name": "ReviewReason"
+        },
+        "reviewed_at": {
+          "type": "string",
+          "format": "date-time",
+          "x-go-name": "ReviewedAt"
+        },
+        "reviewer_id": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "ReviewerID"
+        },
+        "status": {
+          "type": "string",
+          "x-go-name": "Status"
+        }
+      },
+      "x-go-package": "gitea.dev/modules/structs"
+    },
+    "QuotaHealth": {
+      "type": "object",
+      "title": "QuotaHealth summarizes site-wide metering. A zero last event timestamp means no events have been recorded.",
+      "properties": {
+        "active_reservations": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "ActiveReservations"
+        },
+        "expired_reservations": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "ExpiredReservations"
+        },
+        "external_traffic": {
+          "description": "Traffic counters describe the current process only.",
+          "type": "boolean",
+          "x-go-name": "ExternalTraffic"
+        },
+        "last_event_unix": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "LastEventUnix"
+        },
+        "last_traffic_import_unix": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "LastTrafficImportUnix"
+        },
+        "last_traffic_record_unix": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "LastTrafficRecordUnix"
+        },
+        "pending_alerts": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "PendingAlerts"
+        },
+        "traffic_failures": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "TrafficFailures"
+        }
+      },
+      "x-go-package": "gitea.dev/modules/structs"
+    },
+    "QuotaPolicy": {
+      "type": "object",
+      "title": "QuotaPolicy defines a resource rule for a specific scope or named site template.",
+      "properties": {
+        "enterprise_id": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "EnterpriseID"
+        },
+        "id": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "ID"
+        },
+        "item_limit": {
+          "description": "Per-object bytes or per-job raw runner seconds. Zero means no extra ceiling.",
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "ItemLimit"
+        },
+        "limit": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "Limit"
+        },
+        "limit_exact": {
+          "type": "string",
+          "x-go-name": "LimitExact"
+        },
+        "mode": {
+          "type": "string",
+          "x-go-name": "Mode"
+        },
+        "owner_id": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "OwnerID"
+        },
+        "plan": {
+          "type": "string",
+          "x-go-name": "Plan"
+        },
+        "resource": {
+          "type": "string",
+          "x-go-name": "Resource"
+        },
+        "retention_days": {
+          "description": "Maximum retention for new artifacts or logs. Zero means no extra ceiling.",
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "RetentionDays"
+        },
+        "revision": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "Revision"
+        },
+        "share": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "Share"
+        },
+        "share_exact": {
+          "type": "string",
+          "x-go-name": "ShareExact"
+        },
+        "thresholds": {
+          "type": "string",
+          "x-go-name": "Thresholds"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time",
+          "x-go-name": "UpdatedAt"
+        },
+        "webhook_id": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "WebhookID"
+        }
+      },
+      "x-go-package": "gitea.dev/modules/structs"
+    },
+    "QuotaPolicyChange": {
+      "type": "object",
+      "title": "QuotaPolicyChange is an immutable record of a management operation.",
+      "properties": {
+        "action": {
+          "type": "string",
+          "x-go-name": "Action"
+        },
+        "actor_id": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "ActorID"
+        },
+        "after": {
+          "type": "string",
+          "x-go-name": "After"
+        },
+        "before": {
+          "type": "string",
+          "x-go-name": "Before"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "x-go-name": "CreatedAt"
+        },
+        "effective_at": {
+          "description": "When the change takes effect. A correction can apply to an earlier billing period.",
+          "type": "string",
+          "format": "date-time",
+          "x-go-name": "EffectiveAt"
+        },
+        "enterprise_id": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "EnterpriseID"
+        },
+        "id": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "ID"
+        },
+        "owner_id": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "OwnerID"
+        },
+        "reason": {
+          "type": "string",
+          "x-go-name": "Reason"
+        },
+        "resource": {
+          "type": "string",
+          "x-go-name": "Resource"
+        }
+      },
+      "x-go-package": "gitea.dev/modules/structs"
+    },
+    "QuotaRunnerRate": {
+      "type": "object",
+      "title": "QuotaRunnerRate is a runner billing multiplier.",
+      "properties": {
+        "group_id": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "GroupID"
+        },
+        "id": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "ID"
+        },
+        "label": {
+          "type": "string",
+          "x-go-name": "Label"
+        },
+        "multiplier_milli": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "MultiplierMilli"
+        },
+        "self_hosted": {
+          "type": "boolean",
+          "x-go-name": "SelfHosted"
+        }
+      },
+      "x-go-package": "gitea.dev/modules/structs"
+    },
+    "QuotaTrafficEvent": {
+      "type": "object",
+      "title": "QuotaTrafficEvent describes a completed transfer reported by an operator-controlled gateway or object store.",
+      "required": [
+        "request_id",
+        "owner_id",
+        "source",
+        "at"
+      ],
+      "properties": {
+        "actor_id": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "ActorID"
+        },
+        "at": {
+          "description": "Transfer completion time in RFC 3339 format.",
+          "type": "string",
+          "format": "date-time",
+          "x-go-name": "At"
+        },
+        "download_bytes": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "DownloadBytes"
+        },
+        "owner_id": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "OwnerID"
+        },
+        "repo_id": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "RepoID"
+        },
+        "request_id": {
+          "description": "Use the same request ID when replaying a transfer or reporting it from another layer.",
+          "type": "string",
+          "x-go-name": "RequestID"
+        },
+        "runner_id": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "RunnerID"
+        },
+        "source": {
+          "description": "One of web, api, git_http, git_ssh, lfs, lfs_ssh, package, attachment, release, artifact, log, object or gateway.",
+          "type": "string",
+          "x-go-name": "Source"
+        },
+        "start": {
+          "type": "string",
+          "format": "date-time",
+          "x-go-name": "Start"
+        },
+        "task_id": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "TaskID"
+        },
+        "upload_bytes": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "UploadBytes"
+        }
+      },
+      "x-go-package": "gitea.dev/modules/structs"
+    },
+    "QuotaUsage": {
+      "type": "object",
+      "title": "QuotaUsage uses base units (seconds, bytes, byte-seconds or counts).",
+      "properties": {
+        "hard": {
+          "type": "boolean",
+          "x-go-name": "Hard"
+        },
+        "item_limit": {
+          "description": "Effective quota ceiling in bytes per object or raw seconds per job. Zero means no extra ceiling.",
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "ItemLimit"
+        },
+        "limit": {
+          "description": "Limit and remaining are -1 for unlimited resources.",
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "Limit"
+        },
+        "limit_exact": {
+          "type": "string",
+          "x-go-name": "LimitExact"
+        },
+        "metered_since": {
+          "type": "string",
+          "format": "date-time",
+          "x-go-name": "MeteredSince"
+        },
+        "mode": {
+          "description": "Effective rule, including the distinction between disabled, hard, soft, notify, track and unlimited.",
+          "type": "string",
+          "x-go-name": "Mode"
+        },
+        "month": {
+          "type": "string",
+          "x-go-name": "Month"
+        },
+        "monthly": {
+          "type": "boolean",
+          "x-go-name": "Monthly"
+        },
+        "peak": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "Peak"
+        },
+        "period_start": {
+          "type": "string",
+          "format": "date-time",
+          "x-go-name": "PeriodStart"
+        },
+        "policy_version": {
+          "type": "string",
+          "x-go-name": "PolicyVersion"
+        },
+        "raw_used": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "RawUsed"
+        },
+        "remaining": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "Remaining"
+        },
+        "remaining_exact": {
+          "type": "string",
+          "x-go-name": "RemainingExact"
+        },
+        "reserved": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "Reserved"
+        },
+        "reserved_exact": {
+          "type": "string",
+          "x-go-name": "ReservedExact"
+        },
+        "reset_at": {
+          "type": "string",
+          "format": "date-time",
+          "x-go-name": "ResetAt"
+        },
+        "resource": {
+          "type": "string",
+          "x-go-name": "Resource"
+        },
+        "retention_days": {
+          "description": "Effective retention ceiling in days for new artifacts or logs. Zero means no extra ceiling.",
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "RetentionDays"
+        },
+        "shared_hard": {
+          "type": "boolean",
+          "x-go-name": "SharedHard"
+        },
+        "shared_remaining": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "SharedRemaining"
+        },
+        "shared_remaining_exact": {
+          "type": "string",
+          "x-go-name": "SharedRemainingExact"
+        },
+        "used": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "Used"
+        },
+        "used_exact": {
+          "description": "Decimal amount in base units, including values too large for a signed 64-bit integer.",
+          "type": "string",
+          "x-go-name": "UsedExact"
+        },
+        "zone": {
+          "type": "string",
+          "x-go-name": "Zone"
+        }
+      },
+      "x-go-package": "gitea.dev/modules/structs"
+    },
+    "QuotaUsageSummary": {
+      "type": "object",
+      "title": "QuotaUsageSummary describes a user, organization or enterprise for one billing month.",
+      "properties": {
+        "enterprise_id": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "EnterpriseID"
+        },
+        "owner_id": {
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "OwnerID"
+        },
+        "plan": {
+          "description": "Active assignment at the end of the requested month or at the current time.",
+          "type": "string",
+          "x-go-name": "Plan"
+        },
+        "plan_expires_at": {
+          "type": "string",
+          "format": "date-time",
+          "x-go-name": "PlanExpiresAt"
+        },
+        "usage": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/QuotaUsage"
+          },
+          "x-go-name": "Usage"
+        }
+      },
+      "x-go-package": "gitea.dev/modules/structs"
+    },
     "Reaction": {
       "description": "Reaction contain one reaction",
       "type": "object",
@@ -33830,6 +35448,26 @@
         },
         "user": {
           "$ref": "#/definitions/User"
+        }
+      },
+      "x-go-package": "gitea.dev/modules/structs"
+    },
+    "RecalculateQuotaOption": {
+      "type": "object",
+      "title": "RecalculateQuotaOption rebuilds one account's monthly balances from the recorded events.",
+      "required": [
+        "month",
+        "reason"
+      ],
+      "properties": {
+        "month": {
+          "description": "Billing month in YYYY-MM format.",
+          "type": "string",
+          "x-go-name": "Month"
+        },
+        "reason": {
+          "type": "string",
+          "x-go-name": "Reason"
         }
       },
       "x-go-package": "gitea.dev/modules/structs"
@@ -34326,6 +35964,24 @@
         "owner": {
           "$ref": "#/definitions/User"
         },
+        "owner_enterprise_id": {
+          "description": "ID of the owner's parent enterprise when visible to the caller.",
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "OwnerEnterpriseID"
+        },
+        "owner_visibility": {
+          "description": "Owner visibility is independent of the legacy internal flag.",
+          "type": "string",
+          "enum": [
+            "public",
+            "limited",
+            "private",
+            "internal"
+          ],
+          "x-go-enum-desc": "public VisibilityStringPublic\nlimited VisibilityStringLimited\nprivate VisibilityStringPrivate\ninternal VisibilityStringInternal",
+          "x-go-name": "OwnerVisibility"
+        },
         "parent": {
           "$ref": "#/definitions/Repository"
         },
@@ -34427,6 +36083,43 @@
       },
       "x-go-package": "gitea.dev/modules/structs"
     },
+    "ReverseQuotaEventOption": {
+      "type": "object",
+      "title": "ReverseQuotaEventOption cancels one ledger entry without deleting history.",
+      "required": [
+        "reason"
+      ],
+      "properties": {
+        "reason": {
+          "type": "string",
+          "x-go-name": "Reason"
+        }
+      },
+      "x-go-package": "gitea.dev/modules/structs"
+    },
+    "ReviewQuotaGrantOption": {
+      "type": "object",
+      "title": "ReviewQuotaGrantOption revokes an active direct quota adjustment or exemption.",
+      "required": [
+        "decision",
+        "reason"
+      ],
+      "properties": {
+        "decision": {
+          "description": "Must be revoked.",
+          "type": "string",
+          "enum": [
+            "revoked"
+          ],
+          "x-go-name": "Decision"
+        },
+        "reason": {
+          "type": "string",
+          "x-go-name": "Reason"
+        }
+      },
+      "x-go-package": "gitea.dev/modules/structs"
+    },
     "RunDetails": {
       "description": "RunDetails returns workflow_dispatch runid and url",
       "type": "object",
@@ -34497,6 +36190,112 @@
           "description": "Version is the server version string",
           "type": "string",
           "x-go-name": "Version"
+        }
+      },
+      "x-go-package": "gitea.dev/modules/structs"
+    },
+    "SetQuotaPolicyOption": {
+      "type": "object",
+      "title": "SetQuotaPolicyOption replaces one rule. Set mode to inherit to remove the override.",
+      "required": [
+        "mode",
+        "reason"
+      ],
+      "properties": {
+        "item_limit": {
+          "description": "Maximum size in bytes per Git blob, LFS object, package file, attachment, release asset or artifact.\nFor runner_seconds, maximum raw duration of one job in seconds. Omit to preserve, set zero to clear.",
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "ItemLimit"
+        },
+        "limit": {
+          "description": "Required for hard, soft and notify unless limit_exact is supplied. Zero is an explicit limit.",
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "Limit"
+        },
+        "limit_exact": {
+          "description": "For storage_byte_seconds only. Up to 48 decimal digits. Overrides limit.",
+          "type": "string",
+          "x-go-name": "LimitExact"
+        },
+        "mode": {
+          "description": "hard, soft, notify, disabled, unlimited, track or inherit.",
+          "type": "string",
+          "x-go-name": "Mode"
+        },
+        "plan": {
+          "description": "Template name, only for site rules.",
+          "type": "string",
+          "x-go-name": "Plan"
+        },
+        "reason": {
+          "type": "string",
+          "x-go-name": "Reason"
+        },
+        "retention_days": {
+          "description": "Maximum days to retain new artifacts or logs. Omit to preserve, set zero to clear.",
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "RetentionDays"
+        },
+        "share": {
+          "description": "Protected minimum, only for an organization in an enterprise.",
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "Share"
+        },
+        "share_exact": {
+          "description": "For storage_byte_seconds only. Up to 48 decimal digits. Overrides share.",
+          "type": "string",
+          "x-go-name": "ShareExact"
+        },
+        "thresholds": {
+          "description": "Comma-separated percentages.",
+          "type": "string",
+          "x-go-name": "Thresholds"
+        },
+        "webhook_id": {
+          "description": "ID of an active system webhook that accepts all events. Zero disables webhook alerts.",
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "WebhookID"
+        }
+      },
+      "x-go-package": "gitea.dev/modules/structs"
+    },
+    "SetQuotaRunnerRateOption": {
+      "type": "object",
+      "title": "SetQuotaRunnerRateOption replaces a rate for one runner group, label and hosting type.",
+      "required": [
+        "multiplier_milli",
+        "reason"
+      ],
+      "properties": {
+        "group_id": {
+          "description": "Zero matches all groups.",
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "GroupID"
+        },
+        "label": {
+          "description": "An empty label matches all labels.",
+          "type": "string",
+          "x-go-name": "Label"
+        },
+        "multiplier_milli": {
+          "description": "Thousandths of the rate. Zero tracks time only, 1000 charges the actual duration.",
+          "type": "integer",
+          "format": "int64",
+          "x-go-name": "MultiplierMilli"
+        },
+        "reason": {
+          "type": "string",
+          "x-go-name": "Reason"
+        },
+        "self_hosted": {
+          "type": "boolean",
+          "x-go-name": "SelfHosted"
         }
       },
       "x-go-package": "gitea.dev/modules/structs"
@@ -35295,9 +37094,10 @@
           "enum": [
             "public",
             "limited",
-            "private"
+            "private",
+            "internal"
           ],
-          "x-go-enum-desc": "public VisibilityStringPublic\nlimited VisibilityStringLimited\nprivate VisibilityStringPrivate",
+          "x-go-enum-desc": "public VisibilityStringPublic\nlimited VisibilityStringLimited\nprivate VisibilityStringPrivate\ninternal VisibilityStringInternal",
           "x-go-name": "Visibility"
         },
         "website": {
@@ -36384,6 +38184,69 @@
         "items": {
           "$ref": "#/definitions/PushMirror"
         }
+      }
+    },
+    "QuotaEventList": {
+      "description": "QuotaEventList",
+      "schema": {
+        "type": "array",
+        "items": {
+          "$ref": "#/definitions/QuotaEvent"
+        }
+      }
+    },
+    "QuotaGrant": {
+      "description": "QuotaGrant",
+      "schema": {
+        "$ref": "#/definitions/QuotaGrant"
+      }
+    },
+    "QuotaGrantList": {
+      "description": "QuotaGrantList",
+      "schema": {
+        "type": "array",
+        "items": {
+          "$ref": "#/definitions/QuotaGrant"
+        }
+      }
+    },
+    "QuotaHealth": {
+      "description": "QuotaHealth",
+      "schema": {
+        "$ref": "#/definitions/QuotaHealth"
+      }
+    },
+    "QuotaPolicyChangeList": {
+      "description": "QuotaPolicyChangeList",
+      "schema": {
+        "type": "array",
+        "items": {
+          "$ref": "#/definitions/QuotaPolicyChange"
+        }
+      }
+    },
+    "QuotaPolicyList": {
+      "description": "QuotaPolicyList",
+      "schema": {
+        "type": "array",
+        "items": {
+          "$ref": "#/definitions/QuotaPolicy"
+        }
+      }
+    },
+    "QuotaRunnerRateList": {
+      "description": "QuotaRunnerRateList",
+      "schema": {
+        "type": "array",
+        "items": {
+          "$ref": "#/definitions/QuotaRunnerRate"
+        }
+      }
+    },
+    "QuotaUsageSummary": {
+      "description": "QuotaUsageSummary",
+      "schema": {
+        "$ref": "#/definitions/QuotaUsageSummary"
       }
     },
     "Reaction": {

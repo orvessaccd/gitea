@@ -1,6 +1,7 @@
-<div class="flex-container-nav">
+<details class="flex-container-nav settings-nav" open data-global-init="initCompactSettingsNav">
+	{{template "shared/settings_nav_summary" (ctx.Locale.Tr "repo.settings")}}
 	<div class="ui fluid vertical menu">
-		<div class="header item">{{ctx.Locale.Tr "repo.settings"}}</div>
+		<div class="header item not-mobile">{{ctx.Locale.Tr "repo.settings"}}</div>
 		<a class="{{if .PageIsSettingsOptions}}active {{end}}item" href="{{.RepoLink}}/settings">
 			{{ctx.Locale.Tr "repo.settings.options"}}
 		</a>
@@ -61,4 +62,4 @@
 			{{ctx.Locale.Tr "audit.title"}}
 		</a>
 	</div>
-</div>
+</details>

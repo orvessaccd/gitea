@@ -58,6 +58,12 @@
 					<input name="visibility" type="radio" value="limited" {{if .CurrentVisibility.IsLimited}}checked{{end}}>
 					<label>{{ctx.Locale.Tr "org.settings.visibility.limited"}}</label>
 				</div>
+				{{if .CanUseInternalVisibility}}
+					<div class="ui radio checkbox">
+						<input name="visibility" type="radio" value="internal" {{if .CurrentVisibility.IsInternal}}checked{{end}}>
+						<label>{{ctx.Locale.Tr "org.settings.visibility.internal"}}</label>
+					</div>
+				{{end}}
 				<div class="ui radio checkbox">
 					<input name="visibility" type="radio" value="private" {{if .CurrentVisibility.IsPrivate}}checked{{end}}>
 					<label>{{ctx.Locale.Tr "org.settings.visibility.private"}}</label>

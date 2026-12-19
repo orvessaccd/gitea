@@ -183,7 +183,8 @@ func GetRawFileOrLFS(ctx *context.APIContext) {
 		return
 	}
 
-	if setting.LFS.Storage.ServeDirect() {
+	ctx.SetTrafficSource("lfs")
+	if setting.LFS.Storage.ServeDirect() && context.AllowDirectTraffic(ctx) {
 		// If we have a signed url (S3, object storage), redirect to this directly.
 		u, err := storage.LFS.ServeDirectURL(pointer.RelativePath(), blob.Name(), ctx.Req.Method, nil)
 		if u != nil && err == nil {

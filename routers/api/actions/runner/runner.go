@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strings"
 	"uuid"
 
 	"gitea.dev/actionslib/pkg/protocol"
@@ -15,6 +16,7 @@ import (
 	"gitea.dev/actionslib/runner/v1/runnerv1connect"
 	actions_model "gitea.dev/models/actions"
 	"gitea.dev/models/db"
+	"gitea.dev/models/quota"
 	repo_model "gitea.dev/models/repo"
 	user_model "gitea.dev/models/user"
 	"gitea.dev/modules/actions"
@@ -22,6 +24,7 @@ import (
 	"gitea.dev/modules/util"
 	actions_service "gitea.dev/services/actions"
 	"gitea.dev/services/audit"
+	context_service "gitea.dev/services/context"
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
@@ -48,6 +51,16 @@ func (s *Service) Register(
 	ctx context.Context,
 	req *runnerv1.RegisterRequest,
 ) (*runnerv1.RegisterResponse, error) {
+	if strings.HasPrefix(req.Token, actions_model.CloudRegistrationPrefix) {
+		runner, err := actions_model.RegisterCloudRunner(ctx, req.Token, req.Version, slices.Contains(req.GetCapabilities(), runnerCapabilityCancelling))
+		if errors.Is(err, util.ErrPermissionDenied) {
+			return nil, connect.NewError(connect.CodeUnauthenticated, "invalid or expired cloud runner registration")
+		}
+		if err != nil {
+			return nil, connect.NewError(connect.CodeInternal, "cloud runner registration failed")
+		}
+		return registrationResponse(ctx, runner), nil
+	}
 	if req.Token == "" || req.Name == "" {
 		return nil, errors.New("missing runner token, name")
 	}
@@ -102,13 +115,23 @@ func (s *Service) Register(
 
 	// create new runner
 	if err := actions_model.CreateRunner(ctx, runner); err != nil {
+		if errors.Is(err, quota.ErrExceeded) && !errors.Is(err, quota.ErrSuspended) {
+			return nil, connect.NewError(connect.CodeResourceExhausted, "runner registration limit reached. Check runner usage or remove an unused runner").WithCause(err)
+		}
+		if errors.Is(err, quota.ErrSuspended) || errors.Is(err, util.ErrPermissionDenied) {
+			return nil, connect.NewError(connect.CodePermissionDenied, "runner registration is disabled for this account or group").WithCause(err)
+		}
 		return nil, errors.New("can't create new runner")
 	}
+	return registrationResponse(ctx, runner), nil
+}
+
+func registrationResponse(ctx context.Context, runner *actions_model.ActionRunner) *runnerv1.RegisterResponse {
 	// the registration token authenticates the runner, no user is involved
 	audit.RecordScopedByID(audit.WithDoer(ctx, user_model.NewActionsUser()), runner.OwnerID, runner.RepoID, audit.RunnerRegister,
 		"runner", runner.Name, "runner_id", runner.ID, "version", runner.Version, "ephemeral", runner.Ephemeral, "runner_group_id", runner.GroupID)
 
-	res := &runnerv1.RegisterResponse{
+	return &runnerv1.RegisterResponse{
 		Runner: &runnerv1.Runner{
 			Id:        runner.ID,
 			Uuid:      runner.UUID,
@@ -119,8 +142,6 @@ func (s *Service) Register(
 			Ephemeral: runner.Ephemeral,
 		},
 	}
-
-	return res, nil
 }
 
 // runnerCapabilityCancelling is the wire string the runner advertises in its
@@ -136,10 +157,13 @@ type declareRequest interface {
 }
 
 func applyDeclareRequestToRunner(runner *actions_model.ActionRunner, req declareRequest) []string {
-	runner.AgentLabels = req.GetLabels()
 	runner.Version = req.GetVersion()
 
-	cols := []string{"agent_labels", "version"}
+	cols := []string{"version"}
+	if runner.CloudLeaseID == 0 {
+		runner.AgentLabels = req.GetLabels()
+		cols = []string{"agent_labels", "version"}
+	}
 	hasCancellingSupport := slices.Contains(req.GetCapabilities(), runnerCapabilityCancelling)
 	if runner.HasCancellingSupport != hasCancellingSupport {
 		runner.HasCancellingSupport = hasCancellingSupport
@@ -164,12 +188,13 @@ func (s *Service) Declare(
 	info.ResponseHeader().Set("X-Gitea-Actions-Capabilities", actions_model.RunnerCapabilities())
 	return &runnerv1.DeclareResponse{
 		Runner: &runnerv1.Runner{
-			Id:      runner.ID,
-			Uuid:    runner.UUID,
-			Token:   runner.Token,
-			Name:    runner.Name,
-			Version: runner.Version,
-			Labels:  runner.AgentLabels,
+			Id:        runner.ID,
+			Uuid:      runner.UUID,
+			Token:     runner.Token,
+			Name:      runner.Name,
+			Version:   runner.Version,
+			Labels:    runner.AgentLabels,
+			Ephemeral: runner.Ephemeral,
 		},
 	}, nil
 }
@@ -309,6 +334,7 @@ func (s *Service) UpdateLog(
 	} else if runner.ID != task.RunnerID {
 		return nil, status.Errorf(codes.Internal, "invalid runner for task")
 	}
+	context_service.MeterRunnerLog(ctx, task.OwnerID, task.RepoID, task.ID, task.RunnerID)
 	ack := task.LogLength
 
 	// Trim rows the runner already had acked.
@@ -337,14 +363,14 @@ func (s *Service) UpdateLog(
 	// WriteLogs is called even with no rows: with offset==0 it bootstraps
 	// an empty DBFS file so TransferLogs below has something to read when
 	// the runner finalizes a task that produced no log output.
-	ns, err := actions.WriteLogs(ctx, task.LogFilename, task.LogSize, rows)
-	if err != nil {
+	if err := actions_service.AppendTaskLog(ctx, task, rows); err != nil {
+		if errors.Is(err, quota.ErrExceeded) {
+			return nil, connect.NewError(connect.CodeResourceExhausted, "log storage quota exceeded").WithCause(err)
+		}
+		if errors.Is(err, util.ErrAlreadyExist) {
+			return nil, connect.NewError(connect.CodeAborted, "log file changed during append")
+		}
 		return nil, status.Errorf(codes.Internal, "unable to append logs to dbfs file: %v", err)
-	}
-	task.LogLength += int64(len(rows))
-	for _, n := range ns {
-		task.LogIndexes = append(task.LogIndexes, task.LogSize)
-		task.LogSize += int64(n)
 	}
 
 	res.AckIndex = task.LogLength
@@ -356,10 +382,13 @@ func (s *Service) UpdateLog(
 		if err != nil {
 			return nil, status.Errorf(codes.Internal, "transfer logs: %v", err)
 		}
-	}
-
-	if err := actions_model.UpdateTask(ctx, task, "log_indexes", "log_length", "log_size", "log_in_storage"); err != nil {
-		return nil, status.Errorf(codes.Internal, "update task: %v", err)
+		n, err := db.GetEngine(ctx).ID(task.ID).Where("log_length = ? AND log_expired = ?", task.LogLength, false).Cols("log_in_storage").Update(task)
+		if err != nil {
+			return nil, status.Errorf(codes.Internal, "update task: %v", err)
+		}
+		if n == 0 {
+			return nil, connect.NewError(connect.CodeAborted, "log file changed during archival")
+		}
 	}
 	if remove != nil {
 		remove()

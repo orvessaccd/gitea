@@ -1,0 +1,157 @@
+{{- $filtered := or .Filter.OwnerID .Filter.RepoID .Filter.ActorID .Filter.RunnerID .Filter.TaskID .Filter.Source .Filter.ObjectKind -}}
+<div class="flex-text-block tw-mb-3 tw-flex-wrap">
+	{{if .FromAllocation}}
+		<a class="flex-text-inline" href="{{QueryBuild (print .Enterprise.Link "/quotas") "tab" "policies" "org" .Filter.OwnerID "resource" .Resource}}">{{svg "octicon-arrow-left"}} {{ctx.Locale.Tr "usage.back_allocation"}}</a>
+	{{else}}
+		<a class="flex-text-inline" href="{{QueryBuild .Scope.URL "tab" "summary" "month" .Month "resource" .Resource "group" .Group}}#usage-overview">{{svg "octicon-arrow-left"}} {{ctx.Locale.Tr "usage.back_summary"}}</a>
+	{{end}}
+</div>
+<h4 class="ui top attached header flex-left-right tw-flex-wrap">
+	<span>{{ctx.Locale.Tr (print "usage.resource." .Resource)}} ({{ctx.Locale.Tr "admin.total" .Total}})</span>
+	{{template "usage/page_info" .}}
+	<div class="ui small basic buttons">
+		<a class="ui button" href="{{QueryBuild .ExportURL "format" "csv"}}">{{svg "octicon-download"}} CSV</a>
+		<a class="ui button" href="{{QueryBuild .ExportURL "format" "json"}}">{{svg "octicon-download"}} JSON</a>
+	</div>
+</h4>
+<div class="ui attached segment">
+	<form class="ui form ignore-dirty">
+		{{template "usage/inputs" .}}
+		<input type="hidden" name="group" value="{{.Group}}">
+		{{if .FromAllocation}}<input type="hidden" name="from" value="allocation">{{end}}
+		<div class="usage-filters usage-period-filters">
+			{{template "usage/period" .}}
+			{{template "usage/resource" .}}
+			<button type="submit" class="ui small button">{{ctx.Locale.Tr "usage.apply"}}</button>
+			{{if $filtered}}
+				<a class="ui small basic button" href="{{QueryBuild .Scope.URL "tab" .Tab "month" .Month "resource" .Resource "group" .Group}}">{{ctx.Locale.Tr "usage.clear"}}</a>
+			{{end}}
+		</div>
+		{{if $filtered}}
+			<div class="flex-text-block tw-mt-3 tw-flex-wrap" aria-label="{{ctx.Locale.Tr "usage.filtered"}}">
+				{{if .Filter.OwnerID}}<span class="ui basic label">{{ctx.Locale.Tr "usage.origin"}} {{.Filter.OwnerID}}</span>{{end}}
+				{{if .Filter.RepoID}}<span class="ui basic label">{{ctx.Locale.Tr "usage.repo"}} {{.Filter.RepoID}}</span>{{end}}
+				{{if .Filter.ActorID}}<span class="ui basic label">{{ctx.Locale.Tr "usage.actor"}} {{.Filter.ActorID}}</span>{{end}}
+				{{if .Filter.RunnerID}}<span class="ui basic label">{{ctx.Locale.Tr "usage.runner"}} {{.Filter.RunnerID}}</span>{{end}}
+				{{if .Filter.TaskID}}<span class="ui basic label">{{ctx.Locale.Tr "usage.task"}} {{.Filter.TaskID}}</span>{{end}}
+				{{if .Filter.Source}}<span class="ui basic label tw-break-anywhere">{{ctx.Locale.Tr "usage.source"}} {{.FilterSource}}</span>{{end}}
+				{{if .Filter.ObjectKind}}<span class="ui basic label">{{ctx.Locale.Tr (print "usage.object." .Filter.ObjectKind)}} {{if .Filter.ObjectID}}#{{.Filter.ObjectID}}{{end}}</span>{{end}}
+			</div>
+		{{end}}
+		<details class="usage-fold tw-mt-3">
+			<summary>{{ctx.Locale.Tr "usage.filters"}}</summary>
+			<div class="usage-filter-fields">
+				{{if .Scope.Account.EnterpriseID}}
+					<div class="field"><label>{{ctx.Locale.Tr "usage.origin"}}</label><input name="origin" type="number" min="1" value="{{if .Filter.OwnerID}}{{.Filter.OwnerID}}{{end}}"></div>
+				{{end}}
+				{{if ne .Scope.Area "enterprise"}}
+					<div class="field"><label>{{ctx.Locale.Tr "usage.repo"}}</label><input name="repo" type="number" min="1" value="{{if .Filter.RepoID}}{{.Filter.RepoID}}{{end}}"></div>
+					<div class="field"><label>{{ctx.Locale.Tr "usage.actor"}}</label><input name="actor" type="number" min="1" value="{{if .Filter.ActorID}}{{.Filter.ActorID}}{{end}}"></div>
+					<div class="field"><label>{{ctx.Locale.Tr "usage.runner"}}</label><input name="runner" type="number" min="1" value="{{if .Filter.RunnerID}}{{.Filter.RunnerID}}{{end}}"></div>
+					<div class="field"><label>{{ctx.Locale.Tr "usage.task"}}</label><input name="task" type="number" min="1" value="{{if .Filter.TaskID}}{{.Filter.TaskID}}{{end}}"></div>
+					<div class="field">
+						<label for="usage-event-source">{{ctx.Locale.Tr "usage.source"}}</label>
+						{{if .ChargeSources}}
+							<select id="usage-event-source" name="source" class="ui dropdown">
+								<option value="">{{ctx.Locale.Tr "usage.any"}}</option>
+								{{if .CustomSource}}<option value="{{.Filter.Source}}" selected>{{.FilterSource}}</option>{{end}}
+								{{range .ChargeSources}}
+									<option value="{{.}}"{{if eq . $.Filter.Source}} selected{{end}}>{{ctx.Locale.Tr (Iif (eq . "manual") "usage.cny.manual" (print "usage.resource." .))}}</option>
+								{{end}}
+							</select>
+						{{else}}
+							<input id="usage-event-source" name="source" type="text" maxlength="255" value="{{.Filter.Source}}">
+						{{end}}
+					</div>
+					<div class="field">
+						<label for="usage-object-kind">{{ctx.Locale.Tr "usage.object_kind"}}</label>
+						<select name="object_kind" id="usage-object-kind" class="ui dropdown">
+							<option value="">{{ctx.Locale.Tr "usage.any"}}</option>
+							{{range $kind := .ObjectKinds}}
+								<option value="{{$kind}}"{{if eq $.Filter.ObjectKind $kind}} selected{{end}}>{{ctx.Locale.Tr (print "usage.object." $kind)}}</option>
+							{{end}}
+						</select>
+					</div>
+					<div class="field">
+						<label for="usage-object">{{ctx.Locale.Tr "usage.object_id"}}</label>
+						<input name="object_id" id="usage-object" type="number" min="1" value="{{if .Filter.ObjectID}}{{.Filter.ObjectID}}{{end}}">
+						<p class="help">{{ctx.Locale.Tr "usage.object_help"}}</p>
+					</div>
+				{{end}}
+			</div>
+			<button type="submit" class="ui small primary button">{{ctx.Locale.Tr "usage.apply"}}</button>
+		</details>
+	</form>
+	{{template "usage/charge_note" .}}
+</div>
+<div class="ui attached table segment tw-overflow-x-auto">
+	<table class="ui very basic striped table unstackable">
+		<thead class="not-mobile"><tr>
+			<th>ID</th>
+			<th>{{ctx.Locale.Tr "usage.timestamp"}}</th>
+			<th>{{ctx.Locale.Tr "usage.resource"}}</th>
+			<th>{{ctx.Locale.Tr "usage.change"}}</th>
+			<th>{{ctx.Locale.Tr "usage.details"}}</th>
+		</tr></thead>
+		<tbody>
+			{{range .Events}}
+				<tr>
+					<td class="not-mobile">{{if .ID}}#{{.ID}}{{else}}<span class="ui basic label">{{ctx.Locale.Tr "usage.unsettled"}}</span>{{end}}</td>
+					<td class="not-mobile">{{DateUtils.FullTime .AtUnix}}</td>
+					<td class="not-mobile">{{ctx.Locale.Tr (print "usage.resource." .Resource)}}</td>
+					<td class="not-mobile tw-whitespace-nowrap">
+						{{.Display}}
+						{{if .Rate}}<div class="text small muted">{{.RawAmount}} s × {{.Rate}}</div>{{end}}
+					</td>
+					<td>
+						<div class="only-mobile flex-left-right tw-flex-wrap tw-gap-1">
+							<span>{{if .ID}}#{{.ID}}{{else}}{{ctx.Locale.Tr "usage.unsettled"}}{{end}} · {{DateUtils.FullTime .AtUnix}}</span>
+							<strong>{{.Display}}</strong>
+						</div>
+						<details>
+							<summary class="tw-cursor-pointer tw-break-anywhere">
+								{{if .SourceLabel}}{{.SourceLabel}}{{else}}{{ctx.Locale.Tr "usage.details"}}{{end}}
+								{{if .PriceLabel}}<span class="text small muted"> · {{.QuantityLabel}} · {{.PriceLabel}}</span>{{end}}
+							</summary>
+							<div class="tw-break-anywhere text small">
+								<div>{{ctx.Locale.Tr "usage.timestamp"}} <time datetime="{{.When}}">{{.When}}</time></div>
+								<div>{{ctx.Locale.Tr "usage.change"}} {{.Amount}} {{if ne .Unit "count"}}{{.Unit}}{{end}}</div>
+								{{if .PriceLabel}}
+									<div>{{ctx.Locale.Tr "usage.cny.quantity"}} {{.QuantityExact}} {{.QuantityUnit}}</div>
+									<div>{{ctx.Locale.Tr "usage.cny.price"}} {{.PriceLabel}}</div>
+									{{if .ChargeOfID}}<div>{{ctx.Locale.Tr "usage.cny.original" .ChargeOfID}}</div>{{end}}
+								{{end}}
+								{{if .Rate}}<div class="only-mobile">{{.RawAmount}} s × {{.Rate}}</div>{{end}}
+								{{if .Started}}<div>{{ctx.Locale.Tr "usage.started"}} {{.Started}}</div>{{end}}
+								{{if .OwnerID}}<div>{{ctx.Locale.Tr "usage.origin"}} {{.OwnerID}}</div>{{end}}
+								{{if .RepoID}}<div>{{ctx.Locale.Tr "usage.repo"}} {{.RepoID}}</div>{{end}}
+								{{if eq .Source "manual"}}
+									<div>{{ctx.Locale.Tr "usage.consumer"}} {{if .ActorID}}{{.ActorID}}{{else}}{{ctx.Locale.Tr "usage.unknown"}}{{end}}</div>
+								{{else if .ActorID}}
+									<div>{{ctx.Locale.Tr "usage.actor"}} {{.ActorID}}</div>
+								{{end}}
+								{{if .RunnerID}}<div>{{ctx.Locale.Tr "usage.runner"}} {{.RunnerID}}</div>{{end}}
+								{{if and .TaskID (or (ne .ObjectKind "task") (ne .ObjectID .TaskID))}}<div><a href="{{QueryBuild $.ExportURL "task" .TaskID}}">{{ctx.Locale.Tr "usage.task"}} {{.TaskID}}</a></div>{{end}}
+								{{if .ObjectKind}}
+									<div><a href="{{QueryBuild $.ExportURL "object_kind" .ObjectKind "object_id" .ObjectID}}">{{ctx.Locale.Tr (print "usage.object." .ObjectKind)}} #{{.ObjectID}}</a></div>
+								{{end}}
+								{{if .RunnerClass}}
+									<div>{{ctx.Locale.Tr "usage.host"}} {{ctx.Locale.Tr (Iif (eq .RunnerClass "self") "usage.self_hosted" "usage.site_hosted")}}</div>
+								{{end}}
+								{{if eq .Attempt 1}}<div>{{ctx.Locale.Tr "usage.initial_run"}}</div>
+								{{else if .Attempt}}<div>{{ctx.Locale.Tr "usage.attempt" .Attempt}}</div>{{end}}
+								{{if .Key}}<div>{{ctx.Locale.Tr "usage.key"}} <code>{{.Key}}</code></div>{{end}}
+								{{if .PolicyVersion}}<div>{{ctx.Locale.Tr "usage.version"}} <code>{{.PolicyVersion}}</code></div>{{end}}
+								{{if .ReverseID}}
+									<a href="{{QueryBuild $.Scope.URL "tab" "operations" "event" .ReverseID "resource" .ReverseResource "month" .Month}}">{{ctx.Locale.Tr (Iif .ChargeOfID "usage.cny.reverse_original" "usage.reverse")}}</a>
+								{{end}}
+							</div>
+						</details>
+					</td>
+				</tr>
+			{{else}}
+				<tr><td colspan="5" class="tw-text-center">{{ctx.Locale.Tr "no_results_found"}}</td></tr>
+			{{end}}
+		</tbody>
+	</table>
+</div>

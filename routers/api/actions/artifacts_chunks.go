@@ -4,6 +4,7 @@
 package actions
 
 import (
+	"context"
 	"crypto/md5"
 	"crypto/sha256"
 	"encoding/base64"
@@ -16,9 +17,11 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"uuid"
 
 	"gitea.dev/models/actions"
 	"gitea.dev/models/db"
+	"gitea.dev/models/quota"
 	"gitea.dev/modules/log"
 	"gitea.dev/modules/setting"
 	"gitea.dev/modules/storage"
@@ -84,7 +87,14 @@ func saveUploadChunkV3(st storage.ObjectStorage, ctx *ArtifactContext, artifact 
 		contentSize = *opts.end - opts.start + 1
 	}
 
-	var r io.Reader = ctx.Req.Body
+	ownerID, err := quota.RepositoryOwner(ctx, artifact.RepoID)
+	if err != nil {
+		return 0, err
+	}
+	r, err := quota.LimitItemReader(ctx, ownerID, "artifact_bytes", ctx.Req.Body, opts.start, contentSize)
+	if err != nil {
+		return 0, err
+	}
 	var hasher hash.Hash
 	if opts.checkMd5 {
 		// use io.TeeReader to avoid reading all body to md5 sum.
@@ -94,8 +104,11 @@ func saveUploadChunkV3(st storage.ObjectStorage, ctx *ArtifactContext, artifact 
 		r = io.TeeReader(r, hasher)
 	}
 	// save chunk to storage
-	writtenSize, err := st.Save(storagePath, r, contentSize)
+	writtenSize, err = st.Save(storagePath, r, contentSize)
 	if err != nil {
+		if errors.Is(err, quota.ErrExceeded) {
+			_ = st.Delete(storagePath)
+		}
 		return 0, fmt.Errorf("save chunk to storage error: %w", err)
 	}
 
@@ -131,7 +144,17 @@ func saveUploadChunkV3GetTotalSize(st storage.ObjectStorage, ctx *ArtifactContex
 	if _, err := fmt.Sscanf(contentRange, "bytes %d-%d/%d", &start, &end, &totalSize); err != nil {
 		return 0, fmt.Errorf("parse content range error: %w", err)
 	}
-	_, err := saveUploadChunkV3(st, ctx, artifact, runID, saveUploadChunkOptions{start: start, end: &end, checkMd5: true})
+	if start < 0 || totalSize < 0 || (totalSize > 0 && (end < start || end >= totalSize)) {
+		return 0, errors.New("invalid artifact range")
+	}
+	ownerID, err := quota.RepositoryOwner(ctx, artifact.RepoID)
+	if err != nil {
+		return 0, err
+	}
+	if err := quota.CheckItem(ctx, ownerID, "artifact_bytes", totalSize); err != nil {
+		return 0, err
+	}
+	_, err = saveUploadChunkV3(st, ctx, artifact, runID, saveUploadChunkOptions{start: start, end: &end, checkMd5: true})
 	if err != nil {
 		return 0, err
 	}
@@ -279,20 +302,76 @@ func mergeChunksForRun(ctx *ArtifactContext, st storage.ObjectStorage, runID, ru
 			log.Debug("artifact %d chunks not found", art.ID)
 			continue
 		}
-		storagePath, err := mergeChunksForArtifact(chunks, st, art, "")
-		if err != nil {
+		if err := confirmArtifact(ctx, chunks, st, art, ""); err != nil {
 			return err
-		}
-		if storagePath == "" {
-			continue
-		}
-		art.StoragePath = storagePath
-		art.Status = actions.ArtifactStatusUploadConfirmed
-		if err := actions.UpdateArtifact(ctx, art, "storage_path", "status"); err != nil {
-			return fmt.Errorf("update artifact error: %w", err)
 		}
 	}
 	return nil
+}
+
+// Reserve space for the completed object before merging chunks. The old
+// object remains valid until its replacement and ledger entry both commit.
+func confirmArtifact(ctx context.Context, chunks []*chunkFileItem, st storage.ObjectStorage, art *actions.ActionArtifact, checksum string) error {
+	ownerID, err := quota.RepositoryOwner(ctx, art.RepoID)
+	if err != nil {
+		return err
+	}
+	amount := art.FileCompressedSize
+	if err := quota.CheckItem(ctx, ownerID, "artifact_bytes", amount); err != nil {
+		if errors.Is(err, quota.ErrExceeded) {
+			removeArtifactChunks(st, chunks)
+		}
+		return err
+	}
+	if art.Status == actions.ArtifactStatusUploadConfirmed {
+		// Existing v3 files may have already reported the new size.
+		prev, ok, err := db.GetByID[actions.ActionArtifact](ctx, art.ID)
+		if err != nil {
+			return err
+		}
+		if ok && prev.Status == actions.ArtifactStatusUploadConfirmed {
+			amount -= prev.FileCompressedSize
+		}
+	}
+	event := quota.Event{Key: "artifact:" + uuid.New().String(), OwnerID: ownerID, RepoID: art.RepoID, RunnerID: art.RunnerID, Resource: "artifact_bytes", Source: "actions:artifact", Amount: amount}
+	oldPath := art.StoragePath
+	var newPath string
+	err = quota.WithUpload(ctx, event, func() error {
+		var err error
+		newPath, err = mergeChunksForArtifact(chunks, st, art, checksum)
+		return err
+	}, func(ctx context.Context) error {
+		if newPath == "" {
+			return nil
+		}
+		art.StoragePath = newPath
+		art.Status = actions.ArtifactStatusUploadConfirmed
+		return actions.UpdateArtifact(ctx, art, "storage_path", "status", "file_size", "file_compressed_size")
+	})
+	if errors.Is(err, quota.ErrExceeded) && newPath == "" {
+		// Admission failed before the merge could remove the staged chunks.
+		removeArtifactChunks(st, chunks)
+	}
+	if newPath != "" {
+		discard := oldPath
+		if err != nil {
+			discard = newPath
+		}
+		if discard != "" {
+			if delErr := st.Delete(discard); delErr != nil {
+				log.Warn("Error deleting artifact %s: %v", discard, delErr)
+			}
+		}
+	}
+	return err
+}
+
+func removeArtifactChunks(st storage.ObjectStorage, chunks []*chunkFileItem) {
+	for _, c := range chunks {
+		if err := st.Delete(c.Path); err != nil {
+			log.Warn("Error deleting chunk: %s, %v", c.Path, err)
+		}
+	}
 }
 
 func generateArtifactStoragePath(artifact *actions.ActionArtifact) string {
@@ -365,35 +444,25 @@ func mergeChunksForArtifact(chunks []*chunkFileItem, st storage.ObjectStorage, a
 		return "", fmt.Errorf("save merged file error: %w", err)
 	}
 	if written != artifact.FileCompressedSize {
+		_ = st.Delete(storagePath)
 		return "", errors.New("merged file size is not equal to chunk length")
 	}
 
 	defer func() {
 		closeReaders() // close before delete
-		// drop chunks
-		for _, c := range chunks {
-			if err := st.Delete(c.Path); err != nil {
-				log.Warn("Error deleting chunk: %s, %v", c.Path, err)
-			}
-		}
+		removeArtifactChunks(st, chunks)
 	}()
 
 	if hashSha256 != nil {
 		rawChecksum := hashSha256.Sum(nil)
 		actualChecksum := hex.EncodeToString(rawChecksum)
 		if !strings.HasSuffix(checksum, actualChecksum) {
+			_ = st.Delete(storagePath)
 			return "", fmt.Errorf("update artifact error checksum is invalid %v vs %v", checksum, actualChecksum)
 		}
 	}
 
 	// save storage path to artifact
 	log.Debug("[artifact] merge chunks to artifact: %d, %s, old:%s", artifact.ID, storagePath, artifact.StoragePath)
-	// if artifact is already uploaded, delete the old file
-	if artifact.StoragePath != "" {
-		if err := st.Delete(artifact.StoragePath); err != nil {
-			log.Warn("Error deleting old artifact: %s, %v", artifact.StoragePath, err)
-		}
-	}
-
 	return storagePath, nil
 }

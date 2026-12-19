@@ -27,7 +27,7 @@ func TestAdminRemoveUserFromOrg(t *testing.T) {
 		assert.NoError(t, err)
 		assert.True(t, isMember)
 
-		req := NewRequest(t, "POST", "/-/admin/users/4/orgs/3/remove")
+		req := NewRequest(t, "POST", "/-/AdminTools/users/4/orgs/3/remove")
 		adminSession.MakeRequest(t, req, http.StatusOK)
 
 		isMember, err = organization.IsOrganizationMember(t.Context(), org.ID, user.ID)
@@ -43,7 +43,7 @@ func TestAdminRemoveUserFromOrg(t *testing.T) {
 		assert.NoError(t, err)
 		assert.Positive(t, orgCount, "User should be in at least one org")
 
-		req := NewRequest(t, "POST", "/-/admin/users/5/orgs/remove-all")
+		req := NewRequest(t, "POST", "/-/AdminTools/users/5/orgs/remove-all")
 		adminSession.MakeRequest(t, req, http.StatusOK)
 
 		orgCountAfter, err := organization.GetOrganizationCount(t.Context(), user)

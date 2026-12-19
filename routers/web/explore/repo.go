@@ -132,6 +132,10 @@ func RenderRepoSearch(ctx *context.Context, opts *RepoSearchOptions) {
 		return
 	}
 
+	if err := ctx.LoadRepoWebPaths(repos); err != nil {
+		ctx.ServerErrorAuto(err)
+		return
+	}
 	ctx.Data["Keyword"] = keyword
 	ctx.Data["Total"] = count
 	ctx.Data["Repos"] = repos

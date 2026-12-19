@@ -71,14 +71,15 @@ func (tasks TaskList) LoadAttributes(ctx context.Context) error {
 
 type FindTaskOptions struct {
 	db.ListOptions
-	RepoID        int64
-	JobID         int64
-	OwnerID       int64
-	CommitSHA     string
-	Status        Status
-	UpdatedBefore timeutil.TimeStamp
-	StartedBefore timeutil.TimeStamp
-	RunnerID      int64
+	RepoID             int64
+	JobID              int64
+	OwnerID            int64
+	CommitSHA          string
+	Status             Status
+	UpdatedBefore      timeutil.TimeStamp
+	StartedBefore      timeutil.TimeStamp
+	DeadlineAtOrBefore timeutil.TimeStamp
+	RunnerID           int64
 }
 
 func (opts FindTaskOptions) ToConds() builder.Cond {
@@ -103,6 +104,9 @@ func (opts FindTaskOptions) ToConds() builder.Cond {
 	}
 	if opts.StartedBefore > 0 {
 		cond = cond.And(builder.Lt{"started": opts.StartedBefore})
+	}
+	if opts.DeadlineAtOrBefore > 0 {
+		cond = cond.And(builder.Gt{"deadline_unix": 0}, builder.Lte{"deadline_unix": opts.DeadlineAtOrBefore})
 	}
 	if opts.RunnerID > 0 {
 		cond = cond.And(builder.Eq{"runner_id": opts.RunnerID})

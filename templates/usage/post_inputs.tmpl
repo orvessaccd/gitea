@@ -1,0 +1,10 @@
+<input type="hidden" name="target" value="{{.Scope.Target}}">
+<input type="hidden" name="tab" value="{{.Tab}}">
+{{if not .SelectResource}}<input type="hidden" name="resource" value="{{.Resource}}">{{end}}
+{{if eq .Tab "operations"}}<input type="hidden" name="month" value="{{.Month}}">{{end}}
+{{if and (or (eq .Tab "requests") (eq .Tab "adjustments")) .Status}}<input type="hidden" name="status" value="{{.Status}}">{{end}}
+{{if .Page}}
+	<input type="hidden" name="page" value="{{.Page.Paginator.Current}}">
+	<input type="hidden" name="page_size" value="{{.PageSize}}">
+{{end}}
+{{if and .OrgPicker (gt .OrgPicker.Current 1)}}<input type="hidden" name="org_page" value="{{.OrgPicker.Current}}">{{end}}

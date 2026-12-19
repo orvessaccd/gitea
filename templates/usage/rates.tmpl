@@ -1,0 +1,52 @@
+<h4 class="ui top attached header">{{ctx.Locale.Tr "usage.tab.rates"}}</h4>
+<div class="ui attached segment">
+	<p>{{ctx.Locale.Tr "usage.flow.rate_defaults"}}</p>
+	<p class="help">{{ctx.Locale.Tr "usage.flow.rate_help"}}</p>
+</div>
+<details class="ui attached segment usage-fold usage-adjustment"{{if not .Total}} open{{end}}>
+	<summary class="tw-text-primary">{{svg "octicon-plus"}} {{ctx.Locale.Tr "usage.flow.rate_new"}}</summary>
+	{{template "usage/rate_form" dict "Root" .}}
+</details>
+<h4 class="ui top attached header flex-left-right tw-flex-wrap tw-gap-2">
+	<span>{{ctx.Locale.Tr "usage.rules"}} ({{ctx.Locale.Tr "admin.total" .Total}})</span>
+	{{template "usage/page_info" .}}
+</h4>
+<div class="ui attached segment">
+	<div class="flex-divided-list items-with-main">
+		{{range .Rates}}
+			{{$host := ctx.Locale.Tr (Iif .SelfHosted "usage.self_hosted" "usage.site_hosted")}}
+			{{$group := or .GroupID (ctx.Locale.Tr "usage.any")}}
+			{{$label := or .Label (ctx.Locale.Tr "usage.any")}}
+			<div class="item">
+				<div class="item-main">
+					<div class="item-title">
+						{{$host}} <span class="ui basic label">{{.Rate}}×</span>
+						{{if eq .Rate "0"}}<span class="ui basic label">{{ctx.Locale.Tr "usage.mode.track"}}</span>{{end}}
+					</div>
+					<div class="item-body">
+						{{ctx.Locale.Tr "usage.runner_group"}} {{$group}} · {{ctx.Locale.Tr "usage.runner_label"}} {{$label}}
+					</div>
+					<details class="usage-fold usage-adjustment tw-mt-2" name="usage-edit-rate">
+						<summary class="tw-text-primary">{{ctx.Locale.Tr "usage.flow.rate_edit"}}</summary>
+						{{template "usage/rate_form" dict "Root" $ "Entry" .}}
+					</details>
+					<details class="usage-fold usage-adjustment tw-mt-1" name="usage-edit-rate">
+						<summary class="tw-text-red">{{ctx.Locale.Tr "usage.remove_rate"}}</summary>
+						<form class="ui form form-fetch-action" action="{{$.Scope.URL}}" method="post" data-global-init="initUsageAdjustmentForm">
+							{{template "usage/post_inputs" $}}
+							<input type="hidden" name="operation" value="delete_rate">
+							<input type="hidden" name="id" value="{{.ID}}">
+							{{template "usage/reason"}}
+							<div class="flex-text-block tw-flex-wrap">
+								<button type="submit" class="ui small red button" data-modal-confirm-header="{{ctx.Locale.Tr "usage.flow.rate_remove" .ID}}" data-modal-confirm-content="{{$host}} · {{ctx.Locale.Tr "usage.runner_group"}} {{$group}} · {{ctx.Locale.Tr "usage.runner_label"}} {{$label}} · {{.Rate}}×">{{ctx.Locale.Tr "usage.remove_rate"}}</button>
+								<button type="reset" class="ui small button">{{ctx.Locale.Tr "cancel"}}</button>
+							</div>
+						</form>
+					</details>
+				</div>
+			</div>
+		{{else}}
+			<div class="item tw-justify-center">{{ctx.Locale.Tr "usage.no_rules"}}</div>
+		{{end}}
+	</div>
+</div>

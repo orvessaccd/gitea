@@ -66,6 +66,9 @@ func prepareDashboardContextUserOrgTeams(ctx *context.Context) *user_model.User 
 	ctx.Data["ContextUser"] = ctxUser
 
 	orgs, err := organization.GetUserOrgsList(ctx, ctx.Doer)
+	if err == nil {
+		err = ctx.LoadOrgWebPaths(orgs)
+	}
 	if err != nil {
 		ctx.ServerErrorAuto(err)
 		return nil
@@ -168,7 +171,7 @@ func Milestones(ctx *context.Context) {
 	}
 
 	var (
-		userRepoCond = repo_model.SearchRepositoryCondition(repoOpts) // all repo condition user could visit
+		userRepoCond = repo_model.SearchRepositoryCondition(repoOpts).And(repo_model.AllowedOwnerRequestCond(ctx, ctx.Doer))
 		repoCond     = userRepoCond
 		repoIDs      []int64
 
@@ -547,7 +550,7 @@ func buildIssueOverview(ctx *context.Context, unitType unit.Type) {
 			ctx.ServerErrorAuto(err)
 			return
 		}
-		issues, err = issues_model.GetIssuesByIDs(ctx, issueIDs, true)
+		issues, err = issues_model.GetReadableIssuesByIDs(ctx, issueIDs, ctx.Doer)
 		if err != nil {
 			ctx.ServerErrorAuto(err)
 			return

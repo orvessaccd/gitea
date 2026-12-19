@@ -1,0 +1,21 @@
+<div class="usage-adjustment-fields">
+	<div class="required field">
+		<label for="usage-grant-resource">{{ctx.Locale.Tr "usage.resource"}}</label>
+		<select class="ui dropdown" name="resource" id="usage-grant-resource" required>
+			{{if or (eq .Selected "cache_bytes") (not (index .Units .Selected))}}<option value="">{{ctx.Locale.Tr "usage.resource"}}</option>{{end}}
+			{{range $key := .Resources}}
+				{{if ne $key "cache_bytes"}}
+					<option value="{{$key}}" data-unit="{{index $.Units $key}}"{{if eq $.Selected $key}} selected{{end}}>{{ctx.Locale.Tr (print "usage.resource." $key)}}</option>
+				{{end}}
+			{{end}}
+		</select>
+	</div>
+	<div class="required field" data-amount-field>
+		<label for="usage-amount">{{ctx.Locale.Tr .Label}}</label>
+		<div class="ui right labeled input">
+			<span class="ui basic label" data-amount-sign>+</span>
+			<input type="text" id="usage-amount" name="amount" maxlength="64" inputmode="decimal" required pattern="[^+\-]+" title="{{ctx.Locale.Tr "usage.flow.positive"}}">
+			<span class="ui basic label" data-amount-unit>{{index .Units .Selected}}</span>
+		</div>
+	</div>
+</div>

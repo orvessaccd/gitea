@@ -12,6 +12,7 @@ import (
 	"gitea.dev/models/perm"
 	user_model "gitea.dev/models/user"
 	"gitea.dev/modules/setting"
+	api "gitea.dev/modules/structs"
 )
 
 // KeyAndOwner is the response from ServNoCommand
@@ -47,6 +48,29 @@ type ServCommandResults struct {
 	UserExtDoerData string
 
 	RepoStoragePath string
+	Traffic         *SSHTraffic
+}
+
+// SSHTraffic is created by the authenticated serv endpoint. The SSH process
+// returns this ticket with the byte counts even after an interrupted transfer.
+type SSHTraffic struct {
+	Event                            api.QuotaTrafficEvent
+	ReservedUpload, ReservedDownload bool
+	Held, Need                       int64
+}
+
+func GrowSSHTraffic(ctx context.Context, ticket SSHTraffic, held, need int64) (int64, ResponseExtra) {
+	ticket.Held, ticket.Need = held, need
+	req := newInternalRequestAPI(ctx, setting.LocalURL+"api/internal/ssh/traffic", "POST", ticket)
+	var reserved int64
+	_, extra := requestJSONResp(req, &reserved)
+	return reserved, extra
+}
+
+func ReportSSHTraffic(ctx context.Context, t *SSHTraffic) error {
+	req := newInternalRequestAPI(ctx, setting.LocalURL+"api/internal/ssh/traffic", "POST", t)
+	_, extra := requestJSONResp(req, &ResponseText{})
+	return extra.Error
 }
 
 // ServCommand preps for a serv call

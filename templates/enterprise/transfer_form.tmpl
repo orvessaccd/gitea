@@ -1,0 +1,114 @@
+{{if .TransferError}}<div class="ui negative message">{{.TransferError}}</div>{{end}}
+<form class="ui form ignore-dirty" method="get" action="{{.TransferView.Root}}/preview">
+	{{/* Enter should preview the transfer even when the first visible button switches input modes. */}}
+	<button type="submit" hidden>{{ctx.Locale.Tr "enterprise.transfer.preview"}}</button>
+	{{if .TransferView.Origin}}<input type="hidden" name="origin" value="{{.TransferView.Origin}}">{{end}}
+	{{if gt .Page.Paginator.Current 1}}<input type="hidden" name="page" value="{{.Page.Paginator.Current}}">{{end}}
+	{{if and .TransferView.Enterprise (not .Incoming)}}<input type="hidden" name="outgoing" value="1">{{end}}
+	{{if and (not .TransferPaused) (not .TransferInProgress) (or .TransferView.Enterprise (not .TransferView.Org) (and .TransferSource (not .TransferRestricted)))}}
+		<div class="field">
+			<div class="ui small compact menu tw-flex-wrap tw-max-w-full" role="group" aria-label="{{ctx.Locale.Tr "enterprise.transfer.direction"}}">
+				{{if .TransferView.Enterprise}}
+					{{template "enterprise/transfer_direction" dict "Root" .TransferView.Root "Mode" "incoming" "Active" .Incoming "Label" "enterprise.transfer.receive"}}
+					{{template "enterprise/transfer_direction" dict "Root" .TransferView.Root "Mode" "move" "Active" (not (or .Incoming .Detach)) "Label" "enterprise.transfer.send"}}
+				{{else if .TransferSource}}
+					{{template "enterprise/transfer_direction" dict "Root" .TransferView.Root "Mode" "move" "Active" (not .Detach) "Label" "enterprise.transfer.to_another"}}
+				{{else}}
+					{{template "enterprise/transfer_direction" dict "Root" .TransferView.Root "Mode" "move" "Active" (not .Detach) "Label" "enterprise.transfer.join"}}
+				{{end}}
+				{{template "enterprise/transfer_direction" dict "Root" .TransferView.Root "Mode" "detach" "Active" .Detach "Label" "enterprise.transfer.detach"}}
+			</div>
+		</div>
+	{{end}}
+	{{if .TransferView.Org}}
+		<div class="field">
+			<div class="flex-text-block tw-flex-wrap tw-break-anywhere">
+				{{svg "octicon-organization"}} <strong>{{.OrgName}}</strong>
+				<span class="tw-text-text-light">· {{ctx.Locale.Tr "enterprise.transfer.current"}}</span>
+				{{if .TransferHidden}}
+					<span>{{ctx.Locale.Tr "enterprise.transfer.hidden_source"}}</span>
+				{{else if .TransferSource}}
+					<a href="{{.TransferSource.Link}}">{{.TransferSource.Name}}</a>
+					<span class="tw-text-text-light">({{.TransferSource.Slug}})</span>
+				{{else}}
+					<span>{{ctx.Locale.Tr "enterprise.transfer.independent"}}</span>
+				{{end}}
+			</div>
+		</div>
+	{{else if .TransferView.Enterprise}}
+		<div class="field">
+			<div class="flex-text-block tw-flex-wrap tw-break-anywhere">
+				<span class="tw-text-text-light">{{if .Incoming}}{{ctx.Locale.Tr "enterprise.transfer.target"}}{{else}}{{ctx.Locale.Tr "enterprise.transfer.source"}}{{end}}</span>
+				{{svg "octicon-briefcase"}} <strong>{{.Enterprise.Name}}</strong>
+				<span class="tw-text-text-light" id="transfer-enterprise-slug">{{.Enterprise.Slug}}</span>
+				{{if .Incoming}}
+					<button type="button" class="btn interact-bg tw-p-1" data-clipboard-target="#transfer-enterprise-slug" aria-label="{{ctx.Locale.Tr "copy"}} {{ctx.Locale.Tr "enterprise.portal.slug"}}" data-tooltip-content="{{ctx.Locale.Tr "copy"}} {{ctx.Locale.Tr "enterprise.portal.slug"}}">{{svg "octicon-copy" 14}}</button>
+				{{end}}
+			</div>
+		</div>
+	{{end}}
+	{{if .TransferPaused}}
+		<div class="ui warning message">{{ctx.Locale.Tr "enterprise.transfer.suspended"}}</div>
+	{{else if .TransferInProgress}}
+		<a href="#requests" class="flex-text-inline tw-flex-wrap">{{svg "octicon-clock"}} {{ctx.Locale.Tr "enterprise.transfer.in_progress"}}</a>
+	{{else if .TransferRestricted}}
+		<div class="ui info message">
+			{{if .TransferOwnerRequired}}{{ctx.Locale.Tr "enterprise.transfer.owner_required"}}{{else}}{{ctx.Locale.Tr "enterprise.transfer.manager_required"}}{{end}}
+		</div>
+	{{else}}
+		{{if .TransferView.Org}}
+			<input type="hidden" name="org_name" value="{{.OrgName}}">
+		{{else}}
+			<div class="required field">
+				<label for="transfer-org">{{ctx.Locale.Tr "enterprise.transfer.pick_source"}}</label>
+				{{if .ManualOrg}}
+					<input type="hidden" name="editing_org" value="1">
+					<input id="transfer-org" name="org_name" value="{{.OrgName}}" maxlength="40" autocomplete="off" spellcheck="false" autocapitalize="none" required>
+				{{else}}
+					<select id="transfer-org" class="ui fluid search selection dropdown" name="org_name">
+						<option value="">{{ctx.Locale.Tr "enterprise.transfer.choose_org"}}</option>
+						{{range .TransferSources}}
+							<option value="{{.Name}}" {{if eq $.OrgName .Name}}selected{{end}}>{{.Name}}{{if .FullName}} ({{.FullName}}){{end}} · {{if .EnterpriseName}}{{.EnterpriseName}}{{else}}{{ctx.Locale.Tr "enterprise.transfer.independent"}}{{end}}</option>
+						{{end}}
+					</select>
+				{{end}}
+				{{template "enterprise/transfer_picker" dict "Pager" .OrgPicker "Param" "org_page" "Toggle" "manual_org" "Manual" .ManualOrg "Entry" "enterprise.transfer.enter_org" "Root" .TransferView.Root}}
+			</div>
+		{{end}}
+		{{if .Detach}}
+			<input type="hidden" name="detach" value="1">
+			<div class="flex-text-block tw-flex-wrap tw-mb-3">{{svg "octicon-arrow-right"}} <strong>{{ctx.Locale.Tr "enterprise.transfer.independent"}}</strong></div>
+		{{else if .Incoming}}
+			<input type="hidden" name="target" value="{{.Enterprise.Slug}}">
+		{{else}}
+			<div class="required field">
+				<label for="transfer-target">{{ctx.Locale.Tr "enterprise.transfer.target"}}</label>
+				{{if .ManualTarget}}
+					<input type="hidden" name="editing_target" value="1">
+					<div class="ui labeled input">
+						<span class="ui basic label">{{EnterpriseRoot}}/</span>
+						<input id="transfer-target" name="target" value="{{.TargetSlug}}" maxlength="40" placeholder="{{ctx.Locale.Tr "enterprise.transfer.destination"}}" aria-describedby="transfer-target-hint" autocomplete="off" spellcheck="false" autocapitalize="none" required>
+					</div>
+					<p class="help" id="transfer-target-hint">{{ctx.Locale.Tr "enterprise.transfer.target_hint"}}</p>
+				{{else}}
+					<select id="transfer-target" class="ui fluid search selection dropdown" name="target">
+						<option value="">{{ctx.Locale.Tr "enterprise.transfer.choose_target"}}</option>
+						{{range .TransferTargets}}
+							<option value="{{.Slug}}" {{if eq $.TargetSlug .Slug}}selected{{end}}>{{.Name}} ({{.Slug}})</option>
+						{{end}}
+					</select>
+				{{end}}
+				{{template "enterprise/transfer_picker" dict "Pager" .TargetPicker "Param" "target_page" "Toggle" "manual" "Manual" .ManualTarget "Entry" "enterprise.transfer.enter_slug" "Root" .TransferView.Root}}
+			</div>
+		{{end}}
+		<p class="tw-text-text-light">
+			{{if .Detach}}{{ctx.Locale.Tr "enterprise.transfer.detach_help"}}
+			{{else if .Incoming}}{{ctx.Locale.Tr "enterprise.transfer.receive_help"}}
+			{{else}}{{ctx.Locale.Tr "enterprise.transfer.move_help"}}{{end}}
+		</p>
+		<div class="flex-text-block tw-flex-wrap">
+			<button class="ui primary button" type="submit">{{ctx.Locale.Tr "enterprise.transfer.preview"}}</button>
+			<a class="ui button" href="{{.TransferView.Back}}">{{ctx.Locale.Tr "cancel"}}</a>
+		</div>
+	{{end}}
+</form>

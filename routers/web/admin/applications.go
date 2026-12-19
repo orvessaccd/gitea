@@ -22,8 +22,8 @@ var (
 func newOAuth2CommonHandlers() *user_setting.OAuth2CommonHandlers {
 	return &user_setting.OAuth2CommonHandlers{
 		Owner:              nil, // instance-wide
-		BasePathList:       setting.AppSubURL + "/-/admin/applications",
-		BasePathEditPrefix: setting.AppSubURL + "/-/admin/applications/oauth2",
+		BasePathList:       setting.AppSubURL + "/-/AdminTools/applications",
+		BasePathEditPrefix: setting.AppSubURL + "/-/AdminTools/applications/oauth2",
 		TplAppEdit:         tplSettingsOauth2ApplicationEdit,
 	}
 }

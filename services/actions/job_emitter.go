@@ -268,7 +268,7 @@ func checkJobsOfCurrentRunAttempt(ctx context.Context, run *actions_model.Action
 		return nil, err
 	}
 	var resolver *jobStatusResolver
-	expandedAnyCaller := false
+	needsAnotherPass := false
 	if err = db.WithTx(ctx, func(ctx context.Context) error {
 		for _, job := range jobs {
 			job.Run = run
@@ -318,7 +318,7 @@ func checkJobsOfCurrentRunAttempt(ctx context.Context, run *actions_model.Action
 						log.Warn("unexpandable caller %d has been marked as failed", job.ID)
 						result.UpdatedJobs = append(result.UpdatedJobs, job)
 						// Re-emit so the failed caller's dependents get resolved on the next pass.
-						expandedAnyCaller = true
+						needsAnotherPass = true
 					} else {
 						// A concurrent writer advanced the caller; restore the in-memory state.
 						log.Warn("unexpandable caller %d has been advanced by a concurrent writer, not marking it failed", job.ID)
@@ -326,13 +326,16 @@ func checkJobsOfCurrentRunAttempt(ctx context.Context, run *actions_model.Action
 						job.Stopped = 0
 					}
 				} else {
-					expandedAnyCaller = true
+					needsAnotherPass = true
 				}
 				continue
 			}
 
 			if err := updateBlockedJobStatus(ctx, job, status); err != nil {
 				return err
+			}
+			if job.Status.IsDone() {
+				needsAnotherPass = true // resolve dependents of a job rejected at queue admission
 			}
 			result.UpdatedJobs = append(result.UpdatedJobs, job)
 		}
@@ -352,7 +355,7 @@ func checkJobsOfCurrentRunAttempt(ctx context.Context, run *actions_model.Action
 	//   - a job the deferred gate left Blocked
 	//   - the dependents of a caller finished by its children, which was still unfinished to the resolver
 	// Like the caller's children, matrix siblings are left out of result.Jobs and picked up there.
-	if expandedAnyCaller || resolver.matrixChanged || resolver.gateDeferred || hasFinishedCaller {
+	if needsAnotherPass || resolver.matrixChanged || resolver.gateDeferred || hasFinishedCaller {
 		result.RunIDsToReEmit = append(result.RunIDsToReEmit, run.ID)
 	}
 	result.CancelledJobs = append(result.CancelledJobs, resolver.cancelledJobs...)

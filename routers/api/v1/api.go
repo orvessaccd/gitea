@@ -694,7 +694,7 @@ func orgAssignment(args ...bool) func(ctx *context.APIContext) {
 			}
 		}
 
-		if ctx.Org.Organization != nil && !user_model.DoerTokenAllowsOwner(ctx.Doer, ctx.Org.Organization.AsUser()) {
+		if ctx.Org.Organization != nil && !organization.HasOrgOrUserVisible(ctx, ctx.Org.Organization.AsUser(), ctx.Doer) {
 			ctx.APIErrorNotFound()
 		}
 	}
@@ -953,7 +953,10 @@ func verifyAuthWithOptionsAPI(options *common.VerifyOptions) func(ctx *context.A
 }
 
 func individualPermsChecker(ctx *context.APIContext) {
-	// org permissions have been checked in context.OrgAssignment(), but individual permissions haven't been checked.
+	if ctx.ContextUser.IsOrganization() && !organization.HasOrgOrUserVisible(ctx, ctx.ContextUser, ctx.Doer) {
+		ctx.APIErrorNotFound()
+		return
+	}
 	if ctx.ContextUser.IsIndividual() && !user_model.IsUserVisibleToViewer(ctx, ctx.ContextUser, ctx.Doer) {
 		ctx.APIErrorNotFound()
 	}
@@ -977,6 +980,7 @@ func Routes() *web.Router {
 	}
 
 	m.AfterRouting(context.APIContexter())
+	m.BeforeHandler(context.MeterAccountAPI)
 	m.AfterRouting(common.AuditOrigin(audit_model.OriginAPI))
 	// Get user from session if logged in.
 	m.AfterRouting(apiAuth(buildAuthGroup()))
@@ -1883,6 +1887,25 @@ func Routes() *web.Router {
 		}, tokenRequiresScopes(auth_model.AccessTokenScopeCategoryOrganization), orgAssignment(false, true), reqToken())
 
 		m.Group("/admin", func() {
+			m.Group("/quotas", func() {
+				m.Get("/usage", admin.GetQuotaUsage)
+				m.Get("/events", admin.ListQuotaEvents)
+				m.Post("/events", bind(api.AddQuotaEventOption{}), admin.AddQuotaEvent)
+				m.Post("/events/{id}/reverse", bind(api.ReverseQuotaEventOption{}), admin.ReverseQuotaEvent)
+				m.Get("/policies", admin.ListQuotaPolicies)
+				m.Put("/policies/{resource}", bind(api.SetQuotaPolicyOption{}), admin.SetQuotaPolicy)
+				m.Put("/plan", bind(api.AssignQuotaPlanOption{}), admin.AssignQuotaPlan)
+				m.Get("/grants", admin.ListQuotaGrants)
+				m.Post("/grants", bind(api.CreateQuotaGrantOption{}), admin.CreateQuotaGrant)
+				m.Post("/grants/{id}/review", bind(api.ReviewQuotaGrantOption{}), admin.ReviewQuotaGrant)
+				m.Get("/audit", admin.ListQuotaAudit)
+				m.Get("/health", admin.GetQuotaHealth)
+				m.Post("/recalculate", bind(api.RecalculateQuotaOption{}), admin.RecalculateQuota)
+				m.Post("/traffic", bind(api.QuotaTrafficEvent{}), admin.ImportQuotaTraffic)
+				m.Get("/runner-rates", admin.ListQuotaRunnerRates)
+				m.Put("/runner-rates", bind(api.SetQuotaRunnerRateOption{}), admin.SetQuotaRunnerRate)
+				m.Delete("/runner-rates/{id}", bind(api.DeleteQuotaRunnerRateOption{}), admin.DeleteQuotaRunnerRate)
+			})
 			m.Group("/cron", func() {
 				m.Get("", admin.ListCronTasks)
 				m.Post("/{task}", admin.PostCronTask)

@@ -104,6 +104,7 @@ import (
 
 	actions_model "gitea.dev/models/actions"
 	"gitea.dev/models/db"
+	"gitea.dev/models/quota"
 	actions_module "gitea.dev/modules/actions"
 	"gitea.dev/modules/httplib"
 	"gitea.dev/modules/log"
@@ -114,6 +115,7 @@ import (
 	"gitea.dev/modules/util"
 	"gitea.dev/modules/web"
 	"gitea.dev/services/actions"
+	"gitea.dev/services/context"
 
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -257,6 +259,9 @@ func (r *artifactV4Routes) verifySignature(ctx *ArtifactContext, endp string) (*
 		ctx.HTTPError(http.StatusInternalServerError, "Error runner api getting job")
 		return nil, "", false
 	}
+	if !ctx.MeterArtifactTraffic(task.OwnerID, task.RepoID, task.ID, task.RunnerID, endp == "UploadArtifact", false) {
+		return nil, "", false
+	}
 	return task, artifactName, true
 }
 
@@ -333,8 +338,11 @@ func (r *artifactV4Routes) createArtifact(ctx *ArtifactContext) {
 	if ok := r.parseProtobufBody(ctx, &req); !ok {
 		return
 	}
-	_, _, ok := validateRunIDV4(ctx, req.WorkflowRunBackendId)
+	task, _, ok := validateRunIDV4(ctx, req.WorkflowRunBackendId)
 	if !ok {
+		return
+	}
+	if !ctx.MeterArtifactTraffic(task.OwnerID, task.RepoID, task.ID, task.RunnerID, true, true) {
 		return
 	}
 
@@ -364,16 +372,17 @@ func (r *artifactV4Routes) createArtifact(ctx *ArtifactContext) {
 	artifact.ContentEncodingOrType = encoding
 	artifact.FileSize = 0
 	artifact.FileCompressedSize = 0
+	artifact.Status = actions_model.ArtifactStatusUploadPending
 
 	var respData CreateArtifactResponse
 
-	if setting.Actions.ArtifactStorage.ServeDirect() && setting.Actions.ArtifactStorage.Type == setting.AzureBlobStorageType {
-		storagePath := generateArtifactStoragePath(artifact)
-		if artifact.StoragePath != "" {
-			_ = storage.ActionsArtifacts.Delete(artifact.StoragePath)
-		}
-		artifact.StoragePath = storagePath
-		artifact.Status = actions_model.ArtifactStatusUploadPending
+	azureDirect := setting.Actions.ArtifactStorage.ServeDirect() && setting.Actions.ArtifactStorage.Type == setting.AzureBlobStorageType
+	previousPath := artifact.StoragePath
+	if azureDirect {
+		artifact.StoragePath = ""
+	}
+	if azureDirect && context.AllowDirectTraffic(ctx) && directArtifactStorageAllowed(ctx, artifact.RepoID) {
+		artifact.StoragePath = generateArtifactStoragePath(artifact)
 		u, err := storage.ActionsArtifacts.ServeDirectURL(artifact.StoragePath, artifact.ArtifactPath, http.MethodPut, nil)
 		if err != nil {
 			log.Error("Error ServeDirectURL: %v", err)
@@ -397,8 +406,28 @@ func (r *artifactV4Routes) createArtifact(ctx *ArtifactContext) {
 		ctx.HTTPError(http.StatusInternalServerError, "Error UpdateArtifactByID")
 		return
 	}
+	if azureDirect && previousPath != "" {
+		if err := storage.ActionsArtifacts.Delete(previousPath); err != nil {
+			log.Warn("Deleting replaced artifact %s: %v", previousPath, err)
+		}
+	}
 
 	r.sendProtobufBody(ctx, &respData)
+}
+
+// A signed PUT cannot be withdrawn if a concurrent upload consumes the last
+// bytes. Keep those uploads on the normal application-controlled path.
+func directArtifactStorageAllowed(ctx *ArtifactContext, repoID int64) bool {
+	ownerID, err := quota.RepositoryOwner(ctx, repoID)
+	if err != nil {
+		return false
+	}
+	limited, err := quota.HasHardLimit(ctx, ownerID, "artifact_bytes")
+	if err != nil || limited {
+		return false
+	}
+	itemLimit, _, err := quota.ItemPolicy(ctx, ownerID, "artifact_bytes")
+	return err == nil && itemLimit == 0
 }
 
 func (r *artifactV4Routes) uploadArtifact(ctx *ArtifactContext) {
@@ -421,6 +450,10 @@ func (r *artifactV4Routes) uploadArtifact(ctx *ArtifactContext) {
 		if blockID == "" {
 			uploadedLength, err := appendUploadChunkV3(r.fs, ctx, artifact, artifact.RunID, artifact.FileSize)
 			if err != nil {
+				if errors.Is(err, quota.ErrExceeded) {
+					ctx.HTTPError(http.StatusRequestEntityTooLarge, err.Error())
+					return
+				}
 				log.Error("Error appending chunk %v", err)
 				ctx.HTTPError(http.StatusInternalServerError, "Error appending Chunk")
 				return
@@ -434,8 +467,24 @@ func (r *artifactV4Routes) uploadArtifact(ctx *ArtifactContext) {
 			}
 		} else {
 			blockFilename := makeBlockFilenameV4(task.Job.RunID, artifact.ID, ctx.Req.ContentLength, blockID)
-			_, err := r.fs.Save(fmt.Sprintf("%s/%s", makeTmpPathNameV4(task.Job.RunID), blockFilename), ctx.Req.Body, ctx.Req.ContentLength)
+			blockPath := fmt.Sprintf("%s/%s", makeTmpPathNameV4(task.Job.RunID), blockFilename)
+			ownerID, err := quota.RepositoryOwner(ctx, artifact.RepoID)
 			if err != nil {
+				ctx.HTTPError(http.StatusInternalServerError, "Error reading artifact owner")
+				return
+			}
+			body, err := quota.LimitItemReader(ctx, ownerID, "artifact_bytes", ctx.Req.Body, 0, ctx.Req.ContentLength)
+			if err == nil {
+				_, err = r.fs.Save(blockPath, body, ctx.Req.ContentLength)
+				if errors.Is(err, quota.ErrExceeded) {
+					_ = r.fs.Delete(blockPath)
+				}
+			}
+			if err != nil {
+				if errors.Is(err, quota.ErrExceeded) {
+					ctx.HTTPError(http.StatusRequestEntityTooLarge, err.Error())
+					return
+				}
 				log.Error("Error uploading block blob %v", err)
 				ctx.HTTPError(http.StatusInternalServerError, "Error uploading block blob")
 				return
@@ -501,7 +550,8 @@ func (r *artifactV4Routes) finalizeArtifact(ctx *ArtifactContext) {
 		return
 	}
 
-	if setting.Actions.ArtifactStorage.ServeDirect() && setting.Actions.ArtifactStorage.Type == setting.AzureBlobStorageType {
+	// A direct upload assigned its storage path when the grant was issued.
+	if artifact.StoragePath != "" && setting.Actions.ArtifactStorage.ServeDirect() && setting.Actions.ArtifactStorage.Type == setting.AzureBlobStorageType {
 		r.finalizeAzureServeDirect(ctx, &req, artifact)
 	} else {
 		r.finalizeDefaultArtifact(ctx, &req, artifact, runID)
@@ -536,22 +586,13 @@ func (r *artifactV4Routes) finalizeDefaultArtifact(ctx *ArtifactContext, req *Fi
 		return
 	}
 
-	storagePath, err := mergeChunksForArtifact(chunks, r.fs, artifact, req.GetHash().GetValue())
-	if err != nil {
+	if err := confirmArtifact(ctx, chunks, r.fs, artifact, req.GetHash().GetValue()); err != nil {
+		if errors.Is(err, quota.ErrExceeded) {
+			ctx.HTTPError(http.StatusRequestEntityTooLarge, err.Error())
+			return
+		}
 		log.Error("Error merge chunks: %v", err)
 		ctx.HTTPError(http.StatusInternalServerError, "Error merge chunks")
-		return
-	}
-	if storagePath == "" {
-		return
-	}
-
-	artifact.StoragePath = storagePath
-	artifact.Status = actions_model.ArtifactStatusUploadConfirmed
-	if err := actions_model.UpdateArtifact(ctx, artifact,
-		"storage_path", "status", "file_size", "file_compressed_size"); err != nil {
-		log.Error("Error UpdateArtifact: %v", err)
-		ctx.HTTPError(http.StatusInternalServerError, "Error UpdateArtifact")
 		return
 	}
 }
@@ -602,6 +643,10 @@ func (r *artifactV4Routes) finalizeAzureServeDirect(ctx *ArtifactContext, req *F
 	artifact.FileCompressedSize = actualLength
 	artifact.Status = actions_model.ArtifactStatusUploadConfirmed
 	if err := actions_model.UpdateArtifact(ctx, artifact, "file_size", "file_compressed_size", "status"); err != nil {
+		if errors.Is(err, quota.ErrExceeded) {
+			ctx.HTTPError(http.StatusRequestEntityTooLarge, err.Error())
+			return
+		}
 		log.Error("Error UpdateArtifactByID: %v", err)
 		ctx.HTTPError(http.StatusInternalServerError, "Error UpdateArtifactByID")
 		return
@@ -695,7 +740,10 @@ func (r *artifactV4Routes) getSignedArtifactURL(ctx *ArtifactContext) {
 
 	respData := GetSignedArtifactURLResponse{}
 
-	if setting.Actions.ArtifactStorage.ServeDirect() {
+	if !ctx.MeterArtifactTraffic(task.OwnerID, task.RepoID, task.ID, task.RunnerID, false, true) {
+		return
+	}
+	if setting.Actions.ArtifactStorage.ServeDirect() && context.AllowDirectTraffic(ctx) {
 		// DO NOT USE the http POST method coming from the getSignedArtifactURL endpoint
 		u, err := actions.GetArtifactV4ServeDirectURL(artifact, http.MethodGet)
 		if err == nil {

@@ -7,6 +7,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"uuid"
 
 	repo_model "gitea.dev/models/repo"
 	user_model "gitea.dev/models/user"
@@ -19,6 +20,7 @@ const (
 	EnvRepoName     = "GITEA_REPO_NAME"
 	EnvRepoUsername = "GITEA_REPO_USER_NAME" // owner name
 	EnvRepoID       = "GITEA_REPO_ID"
+	EnvQuotaPushID  = "GITEA_QUOTA_PUSH_ID"
 	EnvRepoIsWiki   = "GITEA_REPO_IS_WIKI"
 
 	EnvKeyID = "GITEA_KEY_ID" // public key ID
@@ -44,6 +46,7 @@ func DoerPushingEnvironment(doer *user_model.User, repo *repo_model.Repository, 
 		EnvRepoName + "=" + repo.Name + util.Iif(isWiki, ".wiki", ""),
 		EnvRepoUsername + "=" + repo.OwnerName,
 		EnvRepoID + "=" + strconv.FormatInt(repo.ID, 10),
+		EnvQuotaPushID + "=" + uuid.New().String(),
 		EnvRepoIsWiki + "=" + strconv.FormatBool(isWiki),
 		EnvPusherName + "=" + doer.Name,
 		EnvPusherID + "=" + strconv.FormatInt(doer.ID, 10),

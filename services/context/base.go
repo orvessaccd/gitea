@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	enterprise_model "gitea.dev/models/enterprise"
 	"gitea.dev/modules/httplib"
 	"gitea.dev/modules/json"
 	"gitea.dev/modules/log"
@@ -205,6 +206,7 @@ func NewBaseContext(resp http.ResponseWriter, req *http.Request) *Base {
 		Data:   reqCtx.GetData(),
 	}
 	b.Req = httplib.RequestWithContext(b.Req, reqCtx)
+	enterprise_model.SetRequestIP(reqCtx, httplib.RemoteHost(req))
 	reqCtx.SetContextValue(BaseContextKey, b)
 	reqCtx.SetContextValue(translation.ContextKey, b.Locale)
 	return b

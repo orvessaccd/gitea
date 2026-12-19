@@ -1,0 +1,11 @@
+{{if eq .Resource "cny_micros"}}
+	<p class="tw-text-text-light tw-mt-3">
+		{{ctx.Locale.Tr "usage.cny.scope"}}
+		{{if eq .Tab "events"}}{{ctx.Locale.Tr "usage.cny.event_help"}} <a href="{{AppSubUrl}}/-/prices">{{ctx.Locale.Tr "usage.cny.prices"}}</a>{{end}}
+	</p>
+{{else if eq .Resource "runner_egress_bytes"}}
+	<p class="tw-text-text-light tw-mt-3">
+		{{ctx.Locale.Tr "usage.egress.scope"}}
+		{{if not .Scope.Global}}<a href="{{QueryBuild .Scope.URL "tab" .Tab "resource" "cny_micros" "month" .Month}}">{{ctx.Locale.Tr "usage.cny.view"}}</a>{{end}}
+	</p>
+{{end}}

@@ -24,8 +24,9 @@ func NewAvailable(ctx *context.APIContext) {
 	//     "$ref": "#/responses/NotificationCount"
 
 	total, err := db.Count[activities_model.Notification](ctx, activities_model.FindNotificationOptions{
-		UserID: ctx.Doer.ID,
-		Status: []activities_model.NotificationStatus{activities_model.NotificationStatusUnread},
+		VisibleTo: activities_model.NotificationVisibleCond(ctx, ctx.Doer),
+		UserID:    ctx.Doer.ID,
+		Status:    []activities_model.NotificationStatus{activities_model.NotificationStatusUnread},
 	})
 	if err != nil {
 		ctx.APIError(http.StatusUnprocessableEntity, err.Error())
@@ -42,6 +43,7 @@ func getFindNotificationOptions(ctx *context.APIContext) *activities_model.FindN
 		return nil
 	}
 	opts := &activities_model.FindNotificationOptions{
+		VisibleTo:         activities_model.NotificationVisibleCond(ctx, ctx.Doer),
 		ListOptions:       utils.GetListOptions(ctx),
 		UserID:            ctx.Doer.ID,
 		UpdatedBeforeUnix: before,

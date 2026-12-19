@@ -8,17 +8,22 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"time"
 
+	"gitea.dev/models/db"
 	git_model "gitea.dev/models/git"
 	issues_model "gitea.dev/models/issues"
 	access_model "gitea.dev/models/perm/access"
 	pull_model "gitea.dev/models/pull"
+	"gitea.dev/models/quota"
 	repo_model "gitea.dev/models/repo"
 	"gitea.dev/models/unit"
 	user_model "gitea.dev/models/user"
 	"gitea.dev/modules/git"
 	"gitea.dev/modules/git/gitcmd"
 	"gitea.dev/modules/private"
+	repo_module "gitea.dev/modules/repository"
+	"gitea.dev/modules/timeutil"
 	"gitea.dev/modules/util"
 	"gitea.dev/services/agit"
 	pull_service "gitea.dev/services/pull"
@@ -112,7 +117,45 @@ func PreReceive(ctx context.Context, opts *ReceiveOptions) error {
 			return err
 		}
 	}
-	return nil
+	if opts.QuarantineSize <= 0 {
+		return nil
+	}
+	if opts.GitQuarantinePath != "" {
+		// Do not enumerate the existing repository or its alternates when
+		// checking a new push against a recently lowered per-blob ceiling.
+		env := append(os.Environ(), private.GitObjectDirectory+"="+opts.GitQuarantinePath, private.GitAlternativeObjectDirectories+"=", "GIT_NO_REPLACE_OBJECTS=1")
+		if err := repo_module.CheckGitBlobLimit(ctx, opts.Repo, opts.GitRepo, env); err != nil {
+			if errors.Is(err, quota.ErrExceeded) {
+				return util.NewPermissionDeniedErrorf("Git push rejected: %v", err)
+			}
+			return err
+		}
+	}
+	err := db.WithTx(ctx, func(ctx context.Context) error {
+		ownerID, err := quota.LockRepositoryInventory(ctx, opts.Repo.ID)
+		if err != nil {
+			return err
+		}
+		key := opts.pushReservationKey()
+		if key == "" {
+			return quota.Check(ctx, ownerID, "git_bytes", opts.QuarantineSize)
+		}
+		return quota.Reserve(ctx, quota.Event{
+			Key: key, OwnerID: ownerID, RepoID: opts.Repo.ID, ActorID: max(0, opts.UserID),
+			Resource: "git_bytes", Amount: opts.QuarantineSize, Source: "git:push",
+		}, timeutil.TimeStampNow().AsTime().Add(5*time.Minute))
+	})
+	if errors.Is(err, quota.ErrExceeded) {
+		return util.NewPermissionDeniedErrorf("Git push rejected: %v", err)
+	}
+	return err
+}
+
+func (opts *ReceiveOptions) pushReservationKey() string {
+	if opts.QuotaPushID == "" {
+		return ""
+	}
+	return fmt.Sprintf("git:push:%d:%s", opts.Repo.ID, opts.QuotaPushID)
 }
 
 func preReceiveBranch(ctx *preReceiveContext, oldCommitID, newCommitID string, refFullName git.RefName) error {

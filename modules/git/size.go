@@ -6,6 +6,7 @@ package git
 import (
 	"os"
 	"path/filepath"
+	"strings"
 
 	"gitea.dev/modules/git/gitrepo"
 )
@@ -14,14 +15,25 @@ const notRegularFileMode = os.ModeSymlink | os.ModeNamedPipe | os.ModeSocket | o
 
 // CalcRepositorySize returns the disk consumption for a given path
 func CalcRepositorySize(repo RepositoryFacade) (int64, error) {
+	return CalcGitDirectorySize(gitrepo.RepoLocalPath(repo))
+}
+
+// CalcGitDirectorySize measures repository data or a local receive-pack
+// quarantine. Never follow symlinks to files outside this directory.
+func CalcGitDirectorySize(dir string) (int64, error) {
 	var size int64
-	err := filepath.WalkDir(gitrepo.RepoLocalPath(repo), func(_ string, entry os.DirEntry, err error) error {
+	objects := filepath.Join(dir, "objects")
+	err := filepath.WalkDir(dir, func(path string, entry os.DirEntry, err error) error {
 		if os.IsNotExist(err) { // ignore the error because some files (like temp/lock file) may be deleted during traversing.
 			return nil
 		} else if err != nil {
 			return err
 		}
 		if entry.IsDir() {
+			// Concurrent pushes reserve their quarantined objects separately.
+			if strings.HasPrefix(entry.Name(), "incoming-") && filepath.Dir(path) == objects {
+				return filepath.SkipDir
+			}
 			return nil
 		}
 		info, err := entry.Info()

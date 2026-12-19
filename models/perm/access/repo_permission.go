@@ -14,6 +14,7 @@ import (
 	actions_model "gitea.dev/models/actions"
 	"gitea.dev/models/db"
 	deploykey_model "gitea.dev/models/deploykey"
+	enterprise_model "gitea.dev/models/enterprise"
 	"gitea.dev/models/organization"
 	perm_model "gitea.dev/models/perm"
 	repo_model "gitea.dev/models/repo"
@@ -23,6 +24,8 @@ import (
 	"gitea.dev/modules/log"
 	"gitea.dev/modules/setting"
 	"gitea.dev/modules/util"
+
+	"xorm.io/builder"
 )
 
 // Permission contains all the permissions related variables to a repository for a user
@@ -416,23 +419,57 @@ func getDeployKeyRepoPermission(ctx context.Context, repo *repo_model.Repository
 // dispatching to the credential-scoped permissions when the actor is a token or key user.
 func GetDoerRepoPermission(ctx context.Context, repo *repo_model.Repository, user *user_model.User) (Permission, error) {
 	if taskID, ok := user_model.GetActionsUserTaskID(user); ok {
+		if !enterprise_model.AllowOrgRequest(ctx, repo.OwnerID, user.ID) {
+			return PermissionNoAccess(), nil
+		}
 		return GetActionsUserRepoPermission(ctx, repo, user, taskID)
 	}
 	if keyID, ok := user_model.GetDeployKeyUserDeployKeyID(user); ok {
+		if !enterprise_model.AllowOrgRequest(ctx, repo.OwnerID, user.ID) {
+			return PermissionNoAccess(), nil
+		}
 		return getDeployKeyRepoPermission(ctx, repo, keyID)
 	}
 	return GetIndividualUserRepoPermission(ctx, repo, user)
+}
+
+// Keep existing unit overrides on standalone repositories. Enterprise privacy
+// cannot be widened by an anonymous or all-users unit override.
+func allowPublicUnits(ctx context.Context, repo *repo_model.Repository) bool {
+	if repo.Owner.Visibility.IsInternal() {
+		return false
+	}
+	if !repo.Owner.IsOrganization() || (!repo.IsPrivate && !repo.Owner.Visibility.IsPrivate()) {
+		return true
+	}
+	for _, u := range repo.Units {
+		if u.AnonymousAccessMode >= perm_model.AccessModeRead || u.EveryoneAccessMode >= perm_model.AccessModeRead {
+			bound, err := db.Exist[enterprise_model.Org](ctx, builder.Eq{"org_id": repo.OwnerID})
+			return err == nil && !bound
+		}
+	}
+	return true
 }
 
 // GetIndividualUserRepoPermission returns the permissions for an explicit user identity.
 // In most request paths, callers should use GetDoerRepoPermission instead.
 // Unlike GetDoerRepoPermission, this helper does not resolve Actions task users.
 func GetIndividualUserRepoPermission(ctx context.Context, repo *repo_model.Repository, user *user_model.User) (perm Permission, err error) {
+	var uid int64
+	if user != nil {
+		uid = user.ID
+	}
 	if !repo_model.DoerTokenAllowsRepo(ctx, user, repo) {
 		return PermissionNoAccess(), nil
 	}
+	if err = repo.LoadOwner(ctx); err != nil {
+		return perm, err
+	}
+	if repo.Owner.IsOrganization() && !enterprise_model.AllowOrgRequest(ctx, repo.OwnerID, uid) {
+		return PermissionNoAccess(), nil
+	}
 	defer func() {
-		if err == nil {
+		if err == nil && allowPublicUnits(ctx, repo) {
 			finalProcessRepoUnitPermission(user, &perm)
 		}
 		log.Trace("Permission Loaded for user %-v in repo %-v, permissions: %-+v", user, repo, perm)
@@ -454,18 +491,31 @@ func GetIndividualUserRepoPermission(ctx context.Context, repo *repo_model.Repos
 		if err != nil {
 			return perm, err
 		}
+		if perm.isCollaborator && repo.Owner.IsOrganization() && !enterprise_model.AllowOrgCollaborator(ctx, repo.OwnerID, user.ID) {
+			return PermissionNoAccess(), nil
+		}
 	}
 
-	if err = repo.LoadOwner(ctx); err != nil {
-		return perm, err
+	grant := perm_model.AccessModeNone
+	if repo.Owner.IsOrganization() && uid > 0 && user.IsActive && !user.ProhibitLogin {
+		grant, err = enterprise_model.RepoGrantMode(ctx, repo.ID, repo.OwnerID, uid)
+		if err != nil {
+			return PermissionNoAccess(), err
+		}
 	}
-
-	// Prevent strangers from checking out public repo of private organization/users
-	// Allow user if they are a collaborator of a repo within a private user or a private organization but not a member of the organization itself
-	// TODO: rename it to "IsOwnerVisibleToDoer"
-	if !organization.HasOrgOrUserVisible(ctx, repo.Owner, user) && !perm.isCollaborator {
-		perm.AccessMode = perm_model.AccessModeNone
-		return perm, nil
+	ownerVisible := organization.HasOrgOrUserVisible(ctx, repo.Owner, user)
+	if !ownerVisible && !perm.isCollaborator && grant == perm_model.AccessModeNone {
+		// An organization team can grant access to a specific repository without exposing its owner.
+		if repo.Owner.Visibility.IsInternal() && uid > 0 {
+			perm.orgRepoTeams, err = organization.GetUserRepoTeams(ctx, repo.OwnerID, uid, repo.ID)
+			if err != nil {
+				return PermissionNoAccess(), err
+			}
+		}
+		if len(perm.orgRepoTeams) == 0 {
+			perm.AccessMode = perm_model.AccessModeNone
+			return perm, nil
+		}
 	}
 
 	// anonymous visit public repo
@@ -491,13 +541,16 @@ func GetIndividualUserRepoPermission(ctx context.Context, repo *repo_model.Repos
 	}
 
 	// now: the owner is visible to doer, if the repo is public, then the min access mode is read
-	minAccessMode := util.Iif(!repo.IsPrivate && !user.IsRestricted, perm_model.AccessModeRead, perm_model.AccessModeNone)
+	minAccessMode := util.Iif(ownerVisible && !repo.IsPrivate && !user.IsRestricted, perm_model.AccessModeRead, perm_model.AccessModeNone)
+	minAccessMode = max(minAccessMode, grant)
 	perm.AccessMode = max(perm.AccessMode, minAccessMode)
 
 	// get units mode from teams
-	perm.orgRepoTeams, err = organization.GetUserRepoTeams(ctx, repo.OwnerID, user.ID, repo.ID)
-	if err != nil {
-		return perm, err
+	if perm.orgRepoTeams == nil {
+		perm.orgRepoTeams, err = organization.GetUserRepoTeams(ctx, repo.OwnerID, user.ID, repo.ID)
+		if err != nil {
+			return perm, err
+		}
 	}
 	if len(perm.orgRepoTeams) == 0 {
 		return perm, nil

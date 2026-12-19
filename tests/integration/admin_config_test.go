@@ -23,7 +23,7 @@ func TestAdminConfig(t *testing.T) {
 	session := loginUser(t, "user1")
 
 	t.Run("ConfigPage", func(t *testing.T) {
-		req := NewRequest(t, "GET", "/-/admin/config")
+		req := NewRequest(t, "GET", "/-/AdminTools/config")
 		resp := session.MakeRequest(t, req, http.StatusOK)
 		assert.True(t, test.IsNormalPageCompleted(resp.Body.String()))
 	})
@@ -56,7 +56,7 @@ func TestAdminConfig(t *testing.T) {
 		})
 
 		t.Run("ManualSet", func(t *testing.T) {
-			req := NewRequestWithValues(t, "POST", "/-/admin/config", map[string]string{
+			req := NewRequestWithValues(t, "POST", "/-/AdminTools/config", map[string]string{
 				"key":   "repository.open-with.editor-apps",
 				"value": `[{"DisplayName":"app-name","OpenURL":"my-app:?u={url}"}]`,
 			})
@@ -74,7 +74,7 @@ func TestAdminConfig(t *testing.T) {
 		assert.False(t, has)
 		assert.Equal(t, setting.WebBannerType{}, banner)
 
-		req := NewRequestWithValues(t, "POST", "/-/admin/config", map[string]string{
+		req := NewRequestWithValues(t, "POST", "/-/AdminTools/config", map[string]string{
 			"key":   "instance.web_banner",
 			"value": `{"DisplayEnabled":true,"ContentMessage":"test-msg","StartTimeUnix":123,"EndTimeUnix":456}`,
 		})

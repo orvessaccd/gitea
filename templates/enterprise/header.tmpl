@@ -1,0 +1,40 @@
+<div class="ui container enterprise-heading">
+	<div class="flex-left-right tw-flex-wrap tw-gap-2">
+		<div class="flex-text-block enterprise-breadcrumb">
+			<a class="muted flex-text-inline tw-shrink-0" href="{{EnterpriseRoot}}">{{svg "octicon-briefcase" 18}} {{ctx.Locale.Tr "enterprise.title"}}</a>
+			{{svg "octicon-chevron-right" 14 "tw-text-text-light-2"}}
+			<a class="muted flex-text-block" href="{{.Enterprise.Link}}">
+				{{template "enterprise/avatar" .Enterprise}}
+				<strong class="tw-text-18 tw-break-anywhere">{{.Enterprise.Name}}</strong>
+			</a>
+			<div class="ui floating dropdown jump tw-shrink-0">
+				<button type="button" class="btn enterprise-switch" aria-label="{{ctx.Locale.Tr "enterprise.switch"}}" data-tooltip-content="{{ctx.Locale.Tr "enterprise.switch"}}">
+					{{svg "octicon-chevron-down"}}
+				</button>
+				<div class="menu context-user-switch">
+					<div class="header">{{ctx.Locale.Tr "enterprise.switch"}}</div>
+					<div class="scrolling menu">
+						{{range .EnterpriseChoices}}
+							<a class="{{if eq .ID $.Enterprise.ID}}active selected {{end}}item" href="{{.Link}}">
+								{{template "enterprise/avatar" .}}<span class="gt-ellipsis">{{.Name}}</span>
+							</a>
+						{{end}}
+					</div>
+					<a class="item" href="{{EnterpriseRoot}}">{{svg "octicon-briefcase" 16 "tw-mr-2"}}{{ctx.Locale.Tr "enterprise.portal.directory"}}</a>
+					<a class="item" href="{{AppSubUrl}}/">{{svg "octicon-person" 16 "tw-mr-2"}}{{.SignedUser.Name}}</a>
+				</div>
+			</div>
+		</div>
+		<div class="flex-text-block tw-flex-wrap">
+			{{if .FromEnterpriseAdmin}}
+				<a class="muted flex-text-inline" href="{{AppSubUrl}}/-/AdminTools/enterprises">{{svg "octicon-arrow-left"}} {{ctx.Locale.Tr "enterprise.portal.back_admin"}}</a>
+			{{end}}
+			{{if .EnterpriseRole}}<span class="ui basic label">{{ctx.Locale.Tr (printf "enterprise.access.%s" .EnterpriseRole)}}</span>{{else if .IsAdmin}}<span class="ui basic label">{{ctx.Locale.Tr "enterprise.portal.site_admin"}}</span>{{end}}
+		</div>
+	</div>
+	<overflow-menu class="ui secondary pointing tabular borderless menu only-mobile" aria-label="{{ctx.Locale.Tr "enterprise.navigation"}}">
+		<div class="overflow-menu-items">
+			{{template "enterprise/navbar" .}}
+		</div>
+	</overflow-menu>
+</div>

@@ -53,8 +53,9 @@ func notificationUnreadCount(ctx *context.Context) int64 {
 		return 0
 	}
 	count, err := db.Count[activities_model.Notification](ctx, activities_model.FindNotificationOptions{
-		UserID: ctx.Doer.ID,
-		Status: []activities_model.NotificationStatus{activities_model.NotificationStatusUnread},
+		VisibleTo: activities_model.NotificationVisibleCond(ctx, ctx.Doer),
+		UserID:    ctx.Doer.ID,
+		Status:    []activities_model.NotificationStatus{activities_model.NotificationStatusUnread},
 	})
 	if err != nil {
 		if !errors.Is(err, goctx.Canceled) {

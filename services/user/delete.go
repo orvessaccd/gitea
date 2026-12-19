@@ -13,6 +13,7 @@ import (
 	asymkey_model "gitea.dev/models/asymkey"
 	auth_model "gitea.dev/models/auth"
 	"gitea.dev/models/db"
+	enterprise_model "gitea.dev/models/enterprise"
 	git_model "gitea.dev/models/git"
 	issues_model "gitea.dev/models/issues"
 	"gitea.dev/models/organization"
@@ -74,6 +75,10 @@ func deleteUser(ctx context.Context, u *user_model.User, purge bool) (err error)
 	if err = db.DeleteBeans(ctx,
 		&auth_model.AccessToken{UID: u.ID},
 		&repo_model.Collaboration{UserID: u.ID},
+		&enterprise_model.Grant{UserID: u.ID},
+		&enterprise_model.Invite{UserID: u.ID},
+		&enterprise_model.Invite{InvitedBy: u.ID},
+		&enterprise_model.Invite{ApprovedBy: u.ID},
 		&access_model.Access{UserID: u.ID},
 		&repo_model.Watch{UserID: u.ID},
 		&repo_model.Star{UID: u.ID},

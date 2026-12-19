@@ -1,0 +1,18 @@
+{{if .Total}}
+	{{$pager := .Page.Paginator}}
+	{{$link := print .Link "?" .Page.GetParams}}
+	<div class="flex-text-block tw-flex-wrap tw-text-13 tw-font-normal">
+		<span class="tw-text-text-light">{{ctx.Locale.Tr "usage.page_info" $pager.Current $pager.TotalPages}}</span>
+		{{if gt (len .PageSizes) 1}}
+			<div class="ui small dropdown jump">
+				<span class="text">{{ctx.Locale.Tr "usage.page_size" .PageSize}}</span>
+				{{svg "octicon-triangle-down" 14 "dropdown icon"}}
+				<div class="menu">
+					{{range $size := .PageSizes}}
+						<a class="{{if eq $size $.PageSize}}active {{end}}item" href="{{QueryBuild $link "page_size" $size}}">{{ctx.Locale.Tr "usage.page_size" $size}}</a>
+					{{end}}
+				</div>
+			</div>
+		{{end}}
+	</div>
+{{end}}

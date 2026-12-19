@@ -1,0 +1,141 @@
+/* Keep the summary usable both in settings and on the enterprise overview. */
+.usage-summary .usage-value {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.usage-summary .usage-summary-title a {
+  font-weight: var(--font-weight-medium);
+}
+
+.usage-summary progress,
+.usage-panel progress {
+  height: 8px;
+  accent-color: var(--color-primary);
+}
+
+.usage-summary td:first-child {
+  width: 30%;
+}
+
+.usage-summary td:first-child .flex-text-block {
+  max-width: 17rem;
+}
+
+.usage-panel .usage-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+  margin: 1.25rem 0 0;
+}
+
+.usage-panel .usage-metrics dt {
+  color: var(--color-text-light-2);
+}
+
+.usage-panel .usage-metrics dd {
+  margin: .3rem 0 0;
+  font-size: 1.25rem;
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.usage-panel .usage-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-block);
+}
+
+.usage-panel .usage-filters .ui.button {
+  margin: 0;
+}
+
+.usage-panel .usage-account-actions .ui.button {
+  white-space: nowrap;
+}
+
+.usage-panel .usage-filter-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
+  gap: 0 1rem;
+}
+
+.usage-panel .usage-trends {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(15rem, 2fr);
+  gap: 1.25rem;
+}
+
+.usage-panel .usage-ranking {
+  border-inline-start: 1px solid var(--color-secondary);
+  padding-inline-start: 1.25rem;
+  max-height: 15rem;
+  overflow: auto;
+}
+
+.usage-panel .usage-ranking th {
+  position: sticky;
+  top: 0;
+  background: var(--color-box-body);
+}
+
+.usage-panel .usage-fold > summary {
+  cursor: pointer;
+  font-weight: var(--font-weight-semibold);
+}
+
+.usage-panel .usage-fold[open] > summary {
+  margin-bottom: 1rem;
+}
+
+@media (max-width: 991.98px) {
+  .usage-panel .usage-trends {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .usage-panel .usage-ranking {
+    border-inline-start: 0;
+    border-top: 1px solid var(--color-secondary);
+    padding-inline-start: 0;
+    padding-top: .5rem;
+  }
+}
+
+@media (max-width: 767.98px) {
+  .usage-summary td:first-child {
+    width: 100%;
+  }
+
+  .usage-summary td:first-child .flex-text-block {
+    max-width: none;
+  }
+
+  .usage-panel .usage-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .usage-panel .usage-metrics dd {
+    font-size: 1.1rem;
+  }
+
+  .usage-panel .usage-period-filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  }
+
+  .usage-panel .usage-period-filters > .ui.dropdown,
+  .usage-panel .usage-period-filters > .ui.input,
+  .usage-panel .usage-period-filters input {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .usage-panel .usage-period-filters > .ui.dropdown > .text {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+}

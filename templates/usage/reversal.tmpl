@@ -1,0 +1,62 @@
+{{if .Correction}}
+	{{$event := .Correction}}
+	{{$resource := ctx.Locale.Tr (print "usage.resource." $event.Resource)}}
+	<div class="ui secondary segment">
+		<div class="flex-left-right tw-flex-wrap tw-gap-2">
+			<strong>#{{$event.ID}} · {{$resource}}</strong>
+			<span class="tw-text-text-light">{{DateUtils.FullTime $event.AtUnix}}</span>
+		</div>
+		<div class="flex-text-block tw-flex-wrap tw-mt-2 tw-break-anywhere">
+			{{if $event.SourceLabel}}<span>{{$event.SourceLabel}}</span>{{end}}
+			{{if $event.RepoID}}<span>{{ctx.Locale.Tr "usage.repo"}} {{$event.RepoID}}</span>{{end}}
+			{{if $event.OwnerID}}<span>{{ctx.Locale.Tr "usage.origin"}} {{$event.OwnerID}}</span>{{end}}
+		</div>
+		{{if $event.AlreadyReversed}}
+			<p>{{ctx.Locale.Tr "usage.flow.reversed"}}</p>
+		{{else if and $event.ChargeOfID $event.ReverseID}}
+			<p>{{ctx.Locale.Tr "usage.cny.reverse_help"}}</p>
+			<a href="{{QueryBuild .Scope.URL "tab" "operations" "event" $event.ReverseID "resource" $event.ReverseResource "month" $event.Month}}">{{ctx.Locale.Tr "usage.cny.reverse_original"}}</a>
+		{{else if $event.Unsupported}}
+			<p>{{ctx.Locale.Tr "usage.flow.unsupported"}}</p>
+		{{else}}
+			<div class="flex-text-block tw-flex-wrap tw-mt-3 tw-break-anywhere">
+				<span>{{ctx.Locale.Tr "usage.flow.original"}} <strong>{{$event.Display}}</strong></span>
+				{{svg "octicon-arrow-right" 14}}
+				<span>{{ctx.Locale.Tr "usage.flow.offset"}} <strong data-tooltip-content="{{$event.ExactDelta}}">{{$event.Delta}}</strong></span>
+			</div>
+			<p class="help">{{if $event.Monthly}}{{ctx.Locale.Tr "usage.flow.charge_month" $event.Month}}{{else}}{{ctx.Locale.Tr "usage.flow.current_gauge"}}{{end}}</p>
+			{{if and $event.Monthly (ne $event.Resource "cny_micros")}}<p class="help">{{ctx.Locale.Tr "usage.cny.reverse_help"}}</p>{{end}}
+		{{end}}
+	</div>
+	<div class="flex-text-block tw-flex-wrap tw-mb-3">
+		<a href="{{QueryBuild .Scope.URL "tab" "operations" "task" "reverse" "resource" $event.Resource "month" $event.Month}}">{{ctx.Locale.Tr "usage.flow.lookup_other"}}</a>
+		<a href="{{QueryBuild .Scope.URL "tab" "events" "resource" $event.Resource "month" $event.Month}}">{{ctx.Locale.Tr "usage.tab.events"}}</a>
+	</div>
+	{{if not (or $event.AlreadyReversed $event.Unsupported)}}
+		<form class="ui form form-fetch-action" action="{{.Scope.URL}}" method="post" data-global-init="initUsageAdjustmentForm">
+			{{template "usage/post_inputs" dict "Scope" .Scope "Tab" .Tab "Resource" $event.Resource "Month" $event.Month}}
+			<input type="hidden" name="operation" value="reverse">
+			<input type="hidden" name="event" value="{{$event.ID}}">
+			{{template "usage/reason"}}
+			<div class="flex-text-block tw-flex-wrap">
+				<button type="submit" class="ui red button" data-modal-confirm-header="{{ctx.Locale.Tr "usage.flow.confirm_reverse" $event.ID .Scope.AdjustmentTarget}}" data-modal-confirm-content="{{$resource}} · {{$event.Delta}} ({{$event.ExactDelta}}) · {{ctx.Locale.Tr "usage.reverse_help"}}">{{ctx.Locale.Tr "usage.reverse"}}</button>
+				<button type="reset" class="ui button">{{ctx.Locale.Tr "cancel"}}</button>
+			</div>
+		</form>
+	{{end}}
+{{else}}
+	{{if .CorrectionMissing}}<div class="ui warning message">{{ctx.Locale.Tr "usage.flow.missing"}}</div>{{end}}
+	<form class="ui form ignore-dirty" data-global-init="initUsageAdjustmentForm">
+		{{template "usage/inputs" .}}
+		<input type="hidden" name="month" value="{{.Month}}">
+		<input type="hidden" name="resource" value="{{.Resource}}">
+		<div class="required field">
+			<label for="usage-event">{{ctx.Locale.Tr "usage.event_id"}}</label>
+			<input type="number" name="event" id="usage-event" min="1" value="{{if .EventID}}{{.EventID}}{{end}}" required>
+		</div>
+		<div class="flex-text-block tw-flex-wrap">
+			<button type="submit" class="ui primary button">{{ctx.Locale.Tr "usage.flow.lookup"}}</button>
+			<button type="reset" class="ui button">{{ctx.Locale.Tr "cancel"}}</button>
+		</div>
+	</form>
+{{end}}

@@ -72,6 +72,7 @@ import (
 
 	"gitea.dev/models/actions"
 	"gitea.dev/models/db"
+	"gitea.dev/models/quota"
 	"gitea.dev/modules/httplib"
 	"gitea.dev/modules/jsonlimit"
 	"gitea.dev/modules/log"
@@ -186,6 +187,11 @@ func ArtifactContexter() func(next http.Handler) http.Handler {
 			}
 
 			ctx.ActionTask = task
+			if req.Method == http.MethodPut || strings.HasSuffix(req.URL.Path, "/download") {
+				if !ctx.MeterArtifactTraffic(task.OwnerID, task.RepoID, task.ID, task.RunnerID, req.Method == http.MethodPut, false) {
+					return
+				}
+			}
 			next.ServeHTTP(ctx.Resp, ctx.Req)
 		})
 	}
@@ -215,8 +221,11 @@ type getUploadArtifactResponse struct {
 
 // getUploadArtifactURL generates a URL for uploading an artifact
 func (ar artifactRoutes) getUploadArtifactURL(ctx *ArtifactContext) {
-	_, runID, ok := validateRunID(ctx)
+	task, runID, ok := validateRunID(ctx)
 	if !ok {
+		return
+	}
+	if !ctx.MeterArtifactTraffic(task.OwnerID, task.RepoID, task.ID, task.RunnerID, true, true) {
 		return
 	}
 
@@ -268,6 +277,10 @@ func (ar artifactRoutes) uploadArtifact(ctx *ArtifactContext) {
 	// if artifact is gzip when uploading, chunksTotalSize <  fileRealTotalSize
 	chunksTotalSize, err := saveUploadChunkV3GetTotalSize(ar.fs, ctx, artifact, runID)
 	if err != nil {
+		if errors.Is(err, quota.ErrExceeded) {
+			ctx.HTTPError(http.StatusRequestEntityTooLarge, err.Error())
+			return
+		}
 		log.Error("Error save upload chunk: %v", err)
 		ctx.HTTPError(http.StatusInternalServerError, "Error save upload chunk")
 		return
@@ -282,6 +295,10 @@ func (ar artifactRoutes) uploadArtifact(ctx *ArtifactContext) {
 		artifact.FileCompressedSize = chunksTotalSize
 		artifact.ContentEncodingOrType = util.Iif(ctx.Req.Header.Get("Content-Encoding") == actions.ContentEncodingV3Gzip, actions.ContentEncodingV3Gzip, "") // other values could be served as a v4 Content-Type
 		if err := actions.UpdateArtifact(ctx, artifact, "file_size", "file_compressed_size", "content_encoding"); err != nil {
+			if errors.Is(err, quota.ErrExceeded) {
+				ctx.HTTPError(http.StatusRequestEntityTooLarge, err.Error())
+				return
+			}
 			log.Error("Error update artifact: %v", err)
 			ctx.HTTPError(http.StatusInternalServerError, "Error update artifact")
 			return
@@ -309,6 +326,10 @@ func (ar artifactRoutes) confirmUploadArtifact(ctx *ArtifactContext) {
 		return
 	}
 	if err := mergeChunksForRun(ctx, ar.fs, runID, ctx.ActionTask.Job.RunAttemptID, artifactName); err != nil {
+		if errors.Is(err, quota.ErrExceeded) {
+			ctx.HTTPError(http.StatusRequestEntityTooLarge, err.Error())
+			return
+		}
 		log.Error("Error merge chunks: %v", err)
 		ctx.HTTPError(http.StatusInternalServerError, "Error merge chunks")
 		return
@@ -433,10 +454,13 @@ func (ar artifactRoutes) getDownloadArtifactURL(ctx *ArtifactContext) {
 		return
 	}
 
+	if !ctx.MeterArtifactTraffic(task.OwnerID, task.RepoID, task.ID, task.RunnerID, false, true) {
+		return
+	}
 	var items []downloadArtifactResponseItem
 	for _, artifact := range artifacts {
 		var downloadURL string
-		if setting.Actions.ArtifactStorage.ServeDirect() {
+		if setting.Actions.ArtifactStorage.ServeDirect() && context.AllowDirectTraffic(ctx) {
 			u, err := ar.fs.ServeDirectURL(artifact.StoragePath, artifact.ArtifactName, ctx.Req.Method, nil)
 			if err != nil && !errors.Is(err, storage.ErrURLNotSupported) {
 				log.Error("Error getting serve direct url: %v", err)

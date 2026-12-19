@@ -1,0 +1,41 @@
+<a class="{{if eq .EnterpriseSection "overview"}}active {{end}}item"{{if eq .EnterpriseSection "overview"}} aria-current="page"{{end}} href="{{.Enterprise.Link}}">
+	{{svg "octicon-home" 16 "tw-mr-2"}}{{ctx.Locale.Tr "enterprise.nav.overview"}}
+</a>
+<a class="{{if eq .EnterpriseSection "orgs"}}active {{end}}item"{{if eq .EnterpriseSection "orgs"}} aria-current="page"{{end}} href="{{.Enterprise.Link}}/orgs">
+	{{svg "octicon-organization" 16 "tw-mr-2"}}{{ctx.Locale.Tr "enterprise.nav.orgs"}}
+</a>
+<a class="{{if eq .EnterpriseSection "repositories"}}active {{end}}item"{{if eq .EnterpriseSection "repositories"}} aria-current="page"{{end}} href="{{.Enterprise.Link}}/repositories">
+	{{svg "octicon-repo" 16 "tw-mr-2"}}{{ctx.Locale.Tr "enterprise.nav.repositories"}}
+</a>
+<a class="{{if eq .EnterpriseSection "members"}}active {{end}}item"{{if eq .EnterpriseSection "members"}} aria-current="page"{{end}} href="{{.Enterprise.Link}}/members">
+	{{svg "octicon-person" 16 "tw-mr-2"}}{{ctx.Locale.Tr "enterprise.nav.members"}}
+</a>
+<a class="{{if eq .EnterpriseSection "teams"}}active {{end}}item"{{if eq .EnterpriseSection "teams"}} aria-current="page"{{end}} href="{{.Enterprise.Link}}/teams">
+	{{svg "octicon-people" 16 "tw-mr-2"}}{{ctx.Locale.Tr "enterprise.nav.teams"}}
+</a>
+{{if .CanManageEnterprise}}
+	{{if or .EnableActions .HasEnterpriseActionCleanup}}
+		<a class="{{if eq .EnterpriseSection "actions"}}active {{end}}item"{{if eq .EnterpriseSection "actions"}} aria-current="page"{{end}} href="{{.Enterprise.Link}}/actions">
+			{{svg "octicon-workflow" 16 "tw-mr-2"}}{{ctx.Locale.Tr "enterprise.nav.actions"}}
+		</a>
+	{{end}}
+	<a class="{{if eq .EnterpriseSection "usage"}}active {{end}}item"{{if eq .EnterpriseSection "usage"}} aria-current="page"{{end}} href="{{.Enterprise.Link}}/usage">
+		{{svg "octicon-graph" 16 "tw-mr-2"}}{{ctx.Locale.Tr "enterprise.nav.usage"}}
+	</a>
+	<a class="{{if eq .EnterpriseSection "quotas"}}active {{end}}item"{{if eq .EnterpriseSection "quotas"}} aria-current="page"{{end}} href="{{.Enterprise.Link}}/quotas">
+		{{svg "octicon-meter" 16 "tw-mr-2"}}{{ctx.Locale.Tr "enterprise.nav.quotas"}}
+	</a>
+{{end}}
+{{if .CanSecureEnterprise}}
+	<a class="{{if eq .EnterpriseSection "security"}}active {{end}}item"{{if eq .EnterpriseSection "security"}} aria-current="page"{{end}} href="{{.Enterprise.Link}}/security">
+		{{svg "octicon-shield" 16 "tw-mr-2"}}{{ctx.Locale.Tr "enterprise.nav.security"}}
+	</a>
+	<a class="{{if eq .EnterpriseSection "audit"}}active {{end}}item"{{if eq .EnterpriseSection "audit"}} aria-current="page"{{end}} href="{{.Enterprise.Link}}/audit">
+		{{svg "octicon-history" 16 "tw-mr-2"}}{{ctx.Locale.Tr "enterprise.nav.audit"}}
+	</a>
+{{end}}
+{{if .CanManageEnterprise}}
+	<a class="{{if eq .EnterpriseSection "settings"}}active {{end}}item"{{if eq .EnterpriseSection "settings"}} aria-current="page"{{end}} href="{{.Enterprise.Link}}/settings{{if .FromEnterpriseAdmin}}?from=admin{{end}}">
+		{{svg "octicon-gear" 16 "tw-mr-2"}}{{ctx.Locale.Tr "enterprise.nav.settings"}}
+	</a>
+{{end}}

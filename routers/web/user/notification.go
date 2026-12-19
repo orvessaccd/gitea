@@ -55,8 +55,9 @@ func prepareUserNotificationsData(ctx *context.Context) {
 	queryStatus := util.Iif(pageType == "read", activities_model.NotificationStatusRead, activities_model.NotificationStatusUnread)
 
 	total, err := db.Count[activities_model.Notification](ctx, activities_model.FindNotificationOptions{
-		UserID: ctx.Doer.ID,
-		Status: []activities_model.NotificationStatus{queryStatus},
+		VisibleTo: activities_model.NotificationVisibleCond(ctx, ctx.Doer),
+		UserID:    ctx.Doer.ID,
+		Status:    []activities_model.NotificationStatus{queryStatus},
 	})
 	if err != nil {
 		ctx.ServerErrorAuto(err)
@@ -72,6 +73,7 @@ func prepareUserNotificationsData(ctx *context.Context) {
 
 	statuses := []activities_model.NotificationStatus{queryStatus, activities_model.NotificationStatusPinned}
 	nls, err := db.Find[activities_model.Notification](ctx, activities_model.FindNotificationOptions{
+		VisibleTo: activities_model.NotificationVisibleCond(ctx, ctx.Doer),
 		ListOptions: db.ListOptions{
 			PageSize: perPage,
 			Page:     page,
@@ -430,8 +432,9 @@ func NotificationWatching(ctx *context.Context) {
 // NewAvailable returns the notification counts
 func NewAvailable(ctx *context.Context) {
 	total, err := db.Count[activities_model.Notification](ctx, activities_model.FindNotificationOptions{
-		UserID: ctx.Doer.ID,
-		Status: []activities_model.NotificationStatus{activities_model.NotificationStatusUnread},
+		VisibleTo: activities_model.NotificationVisibleCond(ctx, ctx.Doer),
+		UserID:    ctx.Doer.ID,
+		Status:    []activities_model.NotificationStatus{activities_model.NotificationStatusUnread},
 	})
 	if err != nil {
 		log.Error("db.Count[activities_model.Notification]", err)

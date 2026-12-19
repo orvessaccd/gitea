@@ -141,6 +141,7 @@ let menuTippy: Instance;
 // in the run summary's WorkflowGraph, not here — matching GitHub Actions.
 const selectedJob = computed<ActionsJob | undefined>(() => (run.value.jobs || []).find((it) => it.id === props.jobId));
 const isCallerJob = computed(() => Boolean(selectedJob.value?.isReusableCaller));
+const cloud = computed(() => selectedJob.value?.cloud);
 
 watch(optionAlwaysAutoScroll, () => {
   saveLocaleStorageOptions();
@@ -492,6 +493,14 @@ async function hashChangeListener() {
       </div>
     </div>
   </div>
+  <div v-if="cloud" class="cloud-job-info">
+    <span class="flex-text-inline"><SvgIcon name="octicon-clock" :size="14"/>{{ cloud.runner }}</span>
+    <span v-if="cloud.limit">{{ cloud.limit }}</span>
+    <span v-if="cloud.egress" class="cloud-job-egress">{{ cloud.egress }}</span>
+    <strong v-if="cloud.notice" role="status">{{ cloud.notice }}</strong>
+    <a :href="cloud.pricesLink">{{ cloud.pricesText }}</a>
+    <a v-if="cloud.link" :href="cloud.link">{{ cloud.linkText }}</a>
+  </div>
   <!-- always create the node because we have our own event listeners on it, don't use "v-if" -->
   <div
     class="job-step-container"
@@ -555,9 +564,35 @@ async function hashChangeListener() {
   border-radius: 3px;
 }
 
-.job-info-header:has(+ .job-step-container) {
+.job-info-header:has(+ .job-step-container, + .cloud-job-info) {
   border-radius: var(--border-radius) var(--border-radius) 0 0;
   border-bottom: 1px solid var(--color-secondary);
+}
+
+.cloud-job-info {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 8px 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  background: var(--color-console-hover-bg);
+}
+
+.cloud-job-info strong,
+.cloud-job-info a {
+  color: var(--color-console-fg);
+}
+
+.cloud-job-egress {
+  font-variant-numeric: tabular-nums;
+}
+
+.cloud-job-info a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .job-info-header .job-info-header-title {

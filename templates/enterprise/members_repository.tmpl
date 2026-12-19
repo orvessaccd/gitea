@@ -1,0 +1,12 @@
+<a href="{{.Link}}" class="tw-break-anywhere tw-text-primary">{{.FullName}}</a>
+{{if .IsPrivate}}
+	<span class="ui basic small label">{{ctx.Locale.Tr "repo.desc.private"}}</span>
+{{else if .Owner.Visibility.IsInternal}}
+	<span class="ui basic small label">{{ctx.Locale.Tr "org.settings.visibility.internal_shortname"}}</span>
+{{else if .Owner.Visibility.IsPrivate}}
+	<span class="ui basic small label">{{ctx.Locale.Tr "repo.desc.internal"}}</span>
+{{else if .Owner.Visibility.IsLimited}}
+	<span class="ui basic small label">{{ctx.Locale.Tr "org.settings.visibility.limited_shortname"}}</span>
+{{else}}
+	<span class="ui basic small label">{{ctx.Locale.Tr "repo.desc.public"}}</span>
+{{end}}

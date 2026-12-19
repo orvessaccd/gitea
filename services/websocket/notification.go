@@ -8,6 +8,7 @@ import (
 
 	activities_model "gitea.dev/models/activities"
 	"gitea.dev/models/db"
+	user_model "gitea.dev/models/user"
 	"gitea.dev/modules/log"
 )
 
@@ -18,9 +19,15 @@ func (n *wsNotifier) NotificationCountChange(ctx context.Context, userID int64) 
 }
 
 func notificationCountEvent(ctx context.Context, userID int64) []byte {
+	user, err := user_model.GetUserByID(ctx, userID)
+	if err != nil {
+		log.Error("websocket: load notification recipient %d: %v", userID, err)
+		return nil
+	}
 	count, err := db.Count[activities_model.Notification](ctx, activities_model.FindNotificationOptions{
-		UserID: userID,
-		Status: []activities_model.NotificationStatus{activities_model.NotificationStatusUnread},
+		VisibleTo: activities_model.NotificationVisibleCond(ctx, user),
+		UserID:    userID,
+		Status:    []activities_model.NotificationStatus{activities_model.NotificationStatusUnread},
 	})
 	if err != nil {
 		log.Error("websocket: count notifications for user %d: %v", userID, err)

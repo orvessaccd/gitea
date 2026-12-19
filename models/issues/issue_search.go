@@ -282,7 +282,11 @@ func applyConditions(sess db.Session, opts *IssuesOptions) {
 
 	sess.And(repo_model.DoerTokenRepoCond(opts.Doer))
 	if opts.Doer != nil && !opts.Doer.IsAdmin {
-		sess.And(issuePullAccessibleRepoCond("issue.repo_id", opts.Doer.ID, opts.Owner, opts.Team, opts.IsPull.Value()))
+		scope := issuePullAccessibleRepoCond("issue.repo_id", opts.Doer.ID, opts.Owner, opts.Team, opts.IsPull.Value())
+		if opts.Team == nil {
+			scope = scope.Or(repo_model.EnterpriseSharedRepoCond(opts.Doer))
+		}
+		sess.And(scope.And(ReadableRepoCond(opts.Doer)))
 	}
 }
 

@@ -132,6 +132,9 @@ func loadActionsFrom(rootCfg ConfigProvider) error {
 
 	Actions.ZombieTaskTimeout = sec.Key("ZOMBIE_TASK_TIMEOUT").MustDuration(10 * time.Minute)
 	Actions.EndlessTaskTimeout = sec.Key("ENDLESS_TASK_TIMEOUT").MustDuration(3 * time.Hour)
+	if Actions.EndlessTaskTimeout <= 0 {
+		Actions.EndlessTaskTimeout = 3 * time.Hour
+	}
 	Actions.AbandonedJobTimeout = sec.Key("ABANDONED_JOB_TIMEOUT").MustDuration(24 * time.Hour)
 
 	if !Actions.LogCompression.IsValid() {

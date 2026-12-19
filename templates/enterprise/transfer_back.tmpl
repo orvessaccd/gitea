@@ -1,0 +1,12 @@
+<a class="muted flex-text-inline" href="{{.TransferView.Back}}">
+	{{svg "octicon-arrow-left"}}
+	{{if .TransferView.Org}}
+		{{ctx.Locale.Tr "enterprise.transfer.back_settings"}}
+	{{else if .TransferView.Origin}}
+		{{ctx.Locale.Tr "enterprise.transfer.back_overview"}}
+	{{else if .TransferView.Enterprise}}
+		{{ctx.Locale.Tr "enterprise.transfer.back_orgs"}}
+	{{else}}
+		{{ctx.Locale.Tr "enterprise.transfer.back_portal"}}
+	{{end}}
+</a>

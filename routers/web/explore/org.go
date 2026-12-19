@@ -29,7 +29,7 @@ func Organizations(ctx *context.Context) {
 
 	visibleTypes := []structs.VisibleType{structs.VisibleTypePublic}
 	if ctx.Doer != nil {
-		visibleTypes = append(visibleTypes, structs.VisibleTypeLimited, structs.VisibleTypePrivate)
+		visibleTypes = append(visibleTypes, structs.VisibleTypeLimited, structs.VisibleTypePrivate, structs.VisibleTypeInternal)
 	}
 
 	supportedSortOrders := container.SetOf(

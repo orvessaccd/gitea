@@ -110,7 +110,7 @@ func GetAllOrgs(ctx *context.APIContext) {
 		Types:       []user_model.UserType{user_model.UserTypeOrganization},
 		OrderBy:     db.SearchOrderByAlphabetically,
 		ListOptions: listOptions,
-		Visible:     []api.VisibleType{api.VisibleTypePublic, api.VisibleTypeLimited, api.VisibleTypePrivate},
+		Visible:     []api.VisibleType{api.VisibleTypePublic, api.VisibleTypeLimited, api.VisibleTypePrivate, api.VisibleTypeInternal},
 	})
 	if err != nil {
 		ctx.APIErrorInternal(err)

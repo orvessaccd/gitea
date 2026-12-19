@@ -7,11 +7,25 @@ import (
 	"testing"
 
 	webhook_model "gitea.dev/models/webhook"
+	"gitea.dev/modules/setting"
 	api "gitea.dev/modules/structs"
+	"gitea.dev/modules/test"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestHookSettingsLinks(t *testing.T) {
+	defer test.MockVariableValue(&setting.AppURL, "https://example.org/gitea/")()
+	hook := &webhook_model.Webhook{ID: 7, ContentType: webhook_model.ContentTypeJSON, Events: "{}"}
+	hook.AfterLoad()
+	admin, err := ToAdminHook(hook)
+	require.NoError(t, err)
+	assert.Equal(t, "https://example.org/gitea/-/AdminTools/hooks/7", admin.URL)
+	repo, err := ToHook("/gitea/user/repo", hook)
+	require.NoError(t, err)
+	assert.Equal(t, "/gitea/user/repo/settings/hooks/7", repo.URL)
+}
 
 func TestToHookDelivery(t *testing.T) {
 	for _, test := range []struct {

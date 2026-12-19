@@ -1,0 +1,53 @@
+{{$resume := and .Decision (eq .Decision "resume")}}
+<div class="item tw-items-center tw-flex-wrap">
+	<div class="item-main">
+		<div class="item-title">{{.Title}}</div>
+		<div class="item-body">{{.Prompt}}</div>
+		{{if eq .Action "dissolve"}}
+			<div class="item-body tw-gap-3">
+				<a class="tw-underline" href="{{.Enterprise.Link}}/orgs">{{ctx.Locale.Tr "enterprise.nav.orgs"}}</a>
+				<a class="tw-underline" href="{{EnterpriseRoot}}/-/transfers">{{ctx.Locale.Tr "enterprise.transfer.title"}}</a>
+				{{if or ctx.RootData.EnableActions ctx.RootData.HasEnterpriseActionCleanup}}
+					<a class="tw-underline" href="{{.Enterprise.Link}}/actions">{{ctx.Locale.Tr "enterprise.nav.actions"}}</a>
+				{{end}}
+				<a class="tw-underline" href="{{.Enterprise.Link}}/usage">{{ctx.Locale.Tr "enterprise.nav.usage"}}</a>
+			</div>
+		{{end}}
+	</div>
+	<div class="item-trailing">
+		<button type="button" class="ui {{if $resume}}primary{{else}}basic red{{end}} show-modal button" data-modal="#enterprise-{{.Action}}-dialog" aria-haspopup="dialog" aria-controls="enterprise-{{.Action}}-dialog">{{.Title}}</button>
+	</div>
+	<dialog class="modal-dialog" id="enterprise-{{.Action}}-dialog">
+		<div class="header">
+			{{.Title}}
+			<button type="button" class="close-modal"></button>
+		</div>
+		<div class="content">
+			<div class="ui {{if $resume}}info{{else}}warning{{end}} message tw-break-anywhere">
+				<div class="header">{{.Enterprise.Name}} <code>{{.Enterprise.Slug}}</code></div>
+				<p>{{.Prompt}}</p>
+				{{if eq .Action "dissolve"}}<p>{{ctx.Locale.Tr "enterprise.settings.dissolve_scope"}}</p>{{end}}
+			</div>
+			<form class="ui form form-fetch-action" method="post" action="{{.Enterprise.Link}}/settings/{{.Action}}">
+				{{if ctx.RootData.FromEnterpriseAdmin}}<input type="hidden" name="from" value="admin">{{end}}
+				{{if .Decision}}<input type="hidden" name="action" value="{{.Decision}}">{{end}}
+				{{if eq .Action "transfer"}}
+					<div class="required field">
+						<label for="new_owner">{{ctx.Locale.Tr "repo.settings.transfer_owner"}}</label>
+						<input id="new_owner" name="new_owner" placeholder="{{ctx.Locale.Tr "username"}}" maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="new-owner-help" required>
+						<p class="help" id="new-owner-help">{{ctx.Locale.Tr "enterprise.settings.transfer_now"}}</p>
+					</div>
+				{{end}}
+				<div class="required field">
+					<label for="confirm-{{.Action}}">{{ctx.Locale.Tr "enterprise.portal.confirm_slug" .Enterprise.Slug}}</label>
+					<input id="confirm-{{.Action}}" name="confirm_slug" maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+				</div>
+				{{if $resume}}
+					{{template "base/modal_actions_confirm" dict "ModalButtonTypes" "confirm" "ModalButtonOkText" .Title}}
+				{{else}}
+					{{template "enterprise/security_danger_actions" .Title}}
+				{{end}}
+			</form>
+		</div>
+	</dialog>
+</div>

@@ -1,0 +1,120 @@
+{{if .AssignmentPreview}}
+	<div data-plan-rules>
+		<div class="tw-mb-2"><strong>{{ctx.Locale.Tr "usage.assignment.resources"}}</strong> ({{len .AssignmentPreview}})</div>
+		<ul class="tw-list-none tw-p-0 tw-m-0 tw-flex tw-flex-col tw-gap-3 tw-max-h-[26vh] tw-overflow-y-auto tw-break-anywhere" tabindex="0" aria-label="{{ctx.Locale.Tr "usage.assignment.resources"}}">
+			{{range .AssignmentPreview}}
+				<li>
+					<div class="flex-left-right tw-flex-wrap tw-gap-1">
+						<span>{{ctx.Locale.Tr (print "usage.resource." .Resource)}}</span>
+						<span>{{.Value}}</span>
+					</div>
+					{{template "usage/item_limits" .}}
+					{{if .Override}}
+						<div class="text small tw-mt-1">
+							<span class="ui basic label">{{ctx.Locale.Tr "usage.assignment.overridden"}}</span>
+							{{.Override}}
+						</div>
+					{{end}}
+					{{if eq .Resource "cache_bytes"}}<div class="text small muted">{{ctx.Locale.Tr "usage.cache_unknown"}}</div>{{end}}
+				</li>
+			{{end}}
+		</ul>
+		<p class="help">{{ctx.Locale.Tr "usage.assignment.other_resources"}}</p>
+	</div>
+{{else if and .Scope.Site (not .Scope.Global)}}
+	{{$active := false}}
+	{{if and .Assignment (not .PlanExpired)}}{{$active = true}}{{end}}
+	{{$action := ctx.Locale.Tr (Iif $active "usage.assignment.change" "usage.assign")}}
+	{{$manage := QueryBuild .Link "tab" "policies" "from_owner" .Scope.Account.OwnerID "from_enterprise" .Scope.Account.EnterpriseID "back" .Scope.Back}}
+	<div class="ui segment flex-left-right tw-flex-wrap tw-gap-3">
+		<div class="tw-min-w-0 tw-break-anywhere">
+			<div class="flex-text-block tw-flex-wrap">
+				<span class="muted">{{ctx.Locale.Tr "usage.assignment.current"}}</span>
+				{{if $active}}
+					<strong>{{.Assignment.Plan}}</strong>
+					<span class="text small muted">{{if .PlanExpiry}}{{ctx.Locale.Tr "usage.assignment.through" .PlanExpiry}}{{else}}{{ctx.Locale.Tr "usage.assignment.no_expiry"}}{{end}}</span>
+				{{else}}
+					<strong>{{ctx.Locale.Tr "usage.site_defaults"}}</strong>
+					{{if .PlanExpired}}<span class="text small muted">{{ctx.Locale.Tr "usage.assignment.expired" .Assignment.Plan .PlanExpiry}}</span>{{end}}
+				{{end}}
+			</div>
+			<div class="text small muted tw-mt-1">
+				{{if not .Plans}}{{ctx.Locale.Tr "usage.assignment.empty"}} {{end}}
+				{{ctx.Locale.Tr "usage.assignment.priority"}}
+			</div>
+		</div>
+		<div class="flex-text-block tw-flex-wrap">
+			{{if .Plans}}
+				<button type="button" class="ui small primary button show-modal" data-modal="#usage-assign-plan">{{$action}}</button>
+			{{else}}
+				<a class="ui small button" href="{{$manage}}">{{svg "octicon-gear"}} {{ctx.Locale.Tr "usage.assignment.manage"}}</a>
+			{{end}}
+			{{if $active}}
+				<button type="button" class="ui small basic button show-modal" data-modal="#usage-restore-plan">{{svg "octicon-undo"}} {{ctx.Locale.Tr "usage.assignment.restore"}}</button>
+			{{end}}
+		</div>
+	</div>
+	{{if .Plans}}
+		<template id="usage-assign-plan">
+			<dialog class="modal-dialog tw-w-[38rem]">
+				<div class="header tw-break-anywhere">
+					{{$action}} · {{.Scope.Name}}
+					<button type="button" class="close-modal"></button>
+				</div>
+				<form class="ui form form-fetch-action" action="{{.Scope.URL}}" method="post" data-global-init="initUsagePlanForm">
+					{{template "usage/post_inputs" .}}
+					<input type="hidden" name="operation" value="assign">
+					<div class="content">
+						<div class="required field">
+							<label for="usage-selected-plan">{{ctx.Locale.Tr "usage.plan"}}</label>
+							<select class="ui fluid search dropdown" name="plan" id="usage-selected-plan" required>
+								<option value="">{{ctx.Locale.Tr "usage.assignment.choose"}}</option>
+								{{range $plan := .Plans}}
+									<option value="{{$plan}}"{{if and $active (eq $.Assignment.Plan $plan)}} selected{{end}}>{{$plan}}</option>
+								{{end}}
+							</select>
+						</div>
+						<div aria-live="polite" aria-atomic="true">
+							<div class="tw-hidden muted tw-mb-3" data-plan-loading>{{ctx.Locale.Tr "loading"}}</div>
+							<div class="tw-hidden tw-mb-3" data-plan-error>
+								{{ctx.Locale.Tr "usage.assignment.failed"}}
+								<button type="button" class="ui compact small button" data-plan-retry>{{ctx.Locale.Tr "retry"}}</button>
+							</div>
+							<div class="ui secondary segment tw-hidden" data-plan-preview></div>
+						</div>
+						<div class="field tw-mt-3">
+							<label for="usage-plan-expiry">{{ctx.Locale.Tr "usage.expires"}}</label>
+							<input type="date" name="expires" id="usage-plan-expiry" value="{{if $active}}{{.PlanExpiry}}{{end}}">
+							<p class="help">{{ctx.Locale.Tr "usage.assignment.expiry_help"}}</p>
+						</div>
+						{{template "usage/reason"}}
+					</div>
+					<div class="actions">
+						<button type="button" class="ui cancel button">{{ctx.Locale.Tr "modal.cancel"}}</button>
+						<button type="submit" class="ui primary ok button" disabled>{{svg "octicon-check"}} {{ctx.Locale.Tr "usage.assignment.apply"}}</button>
+					</div>
+				</form>
+			</dialog>
+		</template>
+	{{end}}
+	{{if $active}}
+		<template id="usage-restore-plan">
+			<dialog class="modal-dialog tw-w-[35rem]">
+				<div class="header tw-break-anywhere">
+					{{ctx.Locale.Tr "usage.assignment.restore"}} · {{.Scope.Name}}
+					<button type="button" class="close-modal"></button>
+				</div>
+				<form class="ui form form-fetch-action" action="{{.Scope.URL}}" method="post">
+					{{template "usage/post_inputs" .}}
+					<input type="hidden" name="operation" value="assign">
+					<input type="hidden" name="restore_defaults" value="1">
+					<div class="content">
+						<p class="tw-break-anywhere">{{ctx.Locale.Tr "usage.assignment.restore_help" .Assignment.Plan}}</p>
+						{{template "usage/reason"}}
+					</div>
+					{{template "base/modal_actions_confirm" dict "ModalButtonTypes" "confirm" "ModalButtonOkText" (ctx.Locale.Tr "usage.assignment.restore")}}
+				</form>
+			</dialog>
+		</template>
+	{{end}}
+{{end}}

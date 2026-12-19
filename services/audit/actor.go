@@ -55,6 +55,14 @@ func doerFromContext(ctx context.Context) *user_model.User {
 	return nil
 }
 
+// ActorIDFromContext uses the same actor for enterprise and site audit records.
+func ActorIDFromContext(ctx context.Context) int64 {
+	if doer := doerFromContext(ctx); doer != nil {
+		return doer.ID
+	}
+	return 0
+}
+
 // ImpersonatorFromContext resolves the admin acting as the doer, so an event
 // recorded during an impersonated session cannot be pinned on the impersonated
 // user alone. Returns nil for ordinary sessions.

@@ -54,6 +54,7 @@ func (t TeamList) HasAllRepoAdminAccess() bool {
 // SearchTeamOptions holds the search options
 type SearchTeamOptions struct {
 	db.ListOptions
+	Actor       *user_model.User
 	UserID      int64
 	Keyword     string
 	OrgID       int64
@@ -66,7 +67,7 @@ type SearchTeamOptions struct {
 	IncludeVisibilities []structs.VisibleType
 }
 
-func (opts *SearchTeamOptions) applyToSession(sess db.SQLSession) {
+func (opts *SearchTeamOptions) applyToSession(ctx context.Context, sess db.SQLSession) {
 	cond := builder.NewCond()
 
 	if len(opts.Keyword) > 0 {
@@ -94,6 +95,9 @@ func (opts *SearchTeamOptions) applyToSession(sess db.SQLSession) {
 		cond = cond.And(builder.Eq{"team_user.uid": opts.UserID})
 	case len(opts.IncludeVisibilities) > 0:
 		cond = cond.And(builder.In("`team`.visibility", opts.IncludeVisibilities))
+	}
+	if opts.Actor != nil {
+		cond = cond.And(builder.In("team.org_id", builder.Select("id").From("`user`").Where(OrgViewerCondition(ctx, opts.Actor))))
 	}
 	sess.Where(cond)
 }
@@ -134,7 +138,7 @@ func SearchTeam(ctx context.Context, opts *SearchTeamOptions) (TeamList, int64, 
 	sess := db.GetEngine(ctx)
 
 	opts.SetDefaultValues()
-	opts.applyToSession(sess)
+	opts.applyToSession(ctx, sess)
 
 	db.SetSessionPagination(sess, opts)
 

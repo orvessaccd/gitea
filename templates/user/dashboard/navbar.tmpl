@@ -8,6 +8,7 @@
 					<span class="org-visibility">
 						{{if .ContextUser.Visibility.IsLimited}}<div class="ui basic tiny horizontal label">{{ctx.Locale.Tr "org.settings.visibility.limited_shortname"}}</div>{{end}}
 						{{if .ContextUser.Visibility.IsPrivate}}<div class="ui basic tiny horizontal label">{{ctx.Locale.Tr "org.settings.visibility.private_shortname"}}</div>{{end}}
+						{{if .ContextUser.Visibility.IsInternal}}<div class="ui basic tiny horizontal label">{{ctx.Locale.Tr "org.settings.visibility.internal_shortname"}}</div>{{end}}
 					</span>
 					{{svg "octicon-triangle-down" 14 "dropdown icon tw-ml-1"}}
 				</span>
@@ -31,10 +32,14 @@
 								<span class="org-visibility">
 									{{if .Visibility.IsLimited}}<div class="ui basic tiny horizontal label">{{ctx.Locale.Tr "org.settings.visibility.limited_shortname"}}</div>{{end}}
 									{{if .Visibility.IsPrivate}}<div class="ui basic tiny horizontal label">{{ctx.Locale.Tr "org.settings.visibility.private_shortname"}}</div>{{end}}
+									{{if .Visibility.IsInternal}}<div class="ui basic tiny horizontal label">{{ctx.Locale.Tr "org.settings.visibility.internal_shortname"}}</div>{{end}}
 								</span>
 							</a>
 						{{end}}
 					</div>
+					<a class="item" href="{{EnterpriseRoot}}">
+						{{svg "octicon-briefcase" 16 "tw-ml-1 tw-mr-5"}}{{ctx.Locale.Tr "enterprise.title"}}
+					</a>
 					{{if .SignedUser.CanCreateOrganization}}
 					<a class="item" href="{{AppSubUrl}}/org/create">
 						{{svg "octicon-plus" 16 "tw-ml-1 tw-mr-5"}}{{ctx.Locale.Tr "new_org"}}

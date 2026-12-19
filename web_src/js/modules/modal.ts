@@ -12,14 +12,17 @@ const modalStates = new WeakMap<Element, {opts: ModalOpts, opener: Element | nul
 
 const topModal = () => Array.from(document.querySelectorAll<HTMLDialogElement>('.modal-dialog[open]')).at(-1);
 
-function blockPage(elBackdrop?: Element | null) {
-  const wasBlocked = document.body.classList.contains('modal-page-blocked');
+function blockPage(elBackdrop?: HTMLElement | null) {
   const shouldBlock = Boolean(elBackdrop);
-  if (wasBlocked !== shouldBlock) {
+  const gutter = elBackdrop ? elBackdrop.offsetWidth - elBackdrop.clientWidth : 0;
+  if (CSS.supports('scrollbar-gutter: stable')) {
+    // Extend the fixed backdrop into the root gutter so both use the same space.
+    if (elBackdrop) elBackdrop.style.insetInlineEnd = `${-gutter}px`;
+  } else {
     // keep the page width when its scrollbar disappears
-    document.body.style.marginRight = shouldBlock ? `${window.innerWidth - document.documentElement.clientWidth}px` : '';
-    document.body.classList.toggle('modal-page-blocked', shouldBlock);
+    document.body.style.marginInlineEnd = gutter ? `${gutter}px` : '';
   }
+  document.body.classList.toggle('modal-page-blocked', shouldBlock);
   for (const el of document.body.children) {
     (el as HTMLElement).inert = shouldBlock && el !== elBackdrop;
   }
@@ -91,9 +94,9 @@ export function showModal(elModal: HTMLDialogElement, opts: ModalOpts = {}) {
 
   hideToastsAll();
   hideTippyAll();
+  elBackdrop.classList.add('active');
   blockPage(elBackdrop);
 
-  elBackdrop.classList.add('active');
   elModal.show(); // not showModal: popups and toasts mounted on body must stay usable above it, see https://github.com/whatwg/html/issues/9936
   opts.onShow?.();
 }

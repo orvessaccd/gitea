@@ -88,14 +88,9 @@ func StoreMissingLfsObjectsInRepository(ctx context.Context, repo *repo_model.Re
 			defer content.Close()
 
 			// link the object only after Put has verified its content
-			if err := contentStore.Put(p, content); err != nil {
-				log.Error("Repo[%-v]: Error storing content for LFS meta object %-v: %v", repo, p, err)
-				return err
-			}
-
-			_, err := git_model.NewLFSMetaObject(ctx, repo.ID, p)
+			err := git_model.StoreLFSObject(ctx, repo.OwnerID, repo.ID, p, func() error { return contentStore.Put(p, content) })
 			if err != nil {
-				log.Error("Repo[%-v]: Error creating LFS meta object %-v: %v", repo, p, err)
+				log.Error("Repo[%-v]: Error storing LFS object %-v: %v", repo, p, err)
 			}
 			return err
 		})

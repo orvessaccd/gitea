@@ -1,0 +1,55 @@
+{{$workflow := .Workflow}}
+{{$field := ctx.Locale.Tr (Iif $workflow "enterprise.actions.source" "enterprise.actions.targets")}}
+<div class="required field enterprise-action-picker" data-global-init="initEnterpriseActionPicker"
+	data-url="{{ctx.RootData.Enterprise.Link}}/actions" data-deselect="{{ctx.Locale.Tr "enterprise.actions.deselect"}}"
+	data-organization="{{ctx.Locale.Tr "organization"}}"
+	data-loading="{{ctx.Locale.Tr "loading"}}" data-empty="{{ctx.Locale.Tr "enterprise.actions.no_choices"}}" data-error="{{ctx.Locale.Tr "enterprise.actions.choices_error"}}">
+	<label>{{$field}}</label>
+	<div class="js-picker-controls flex-relaxed-list tw-hidden">
+		<div class="enterprise-picked flex-text-block tw-flex-wrap" aria-live="polite"></div>
+		<div class="flex-left-right">
+			<button type="button" class="ui small button js-choose" aria-expanded="false">
+				{{svg "octicon-search" 14}} {{ctx.Locale.Tr (Iif $workflow "enterprise.actions.choose_source" "enterprise.actions.choose_targets")}}
+			</button>
+			{{if not $workflow}}<span class="text grey"><output>0</output> / 100</span>{{end}}
+		</div>
+		<div class="js-choices ui segment tw-hidden flex-relaxed-list">
+			<div class="flex-text-block">
+				{{if not $workflow}}
+					<div class="native-select">
+						<select aria-label="{{$field}}">
+							<option value="repo">{{ctx.Locale.Tr "repository"}}</option>
+							<option value="org">{{ctx.Locale.Tr "organization"}}</option>
+						</select>
+					</div>
+				{{end}}
+				<input class="tw-min-w-0" type="search" placeholder="{{ctx.Locale.Tr "search.search"}}" aria-label="{{ctx.Locale.Tr "search.search"}}" autocomplete="off" spellcheck="false">
+			</div>
+			<div class="js-results flex-relaxed-list" aria-live="polite"></div>
+			<div class="flex-left-right">
+				<div class="flex-text-block">
+					<button type="button" class="ui icon small button js-previous" aria-label="{{ctx.Locale.Tr "repo.issues.previous"}}">{{svg "octicon-chevron-left"}}</button>
+					<span class="js-page"></span>
+					<button type="button" class="ui icon small button js-next" aria-label="{{ctx.Locale.Tr "repo.issues.next"}}">{{svg "octicon-chevron-right"}}</button>
+				</div>
+				<button type="button" class="ui small button js-done">{{ctx.Locale.Tr "enterprise.actions.finish_selection"}}</button>
+			</div>
+		</div>
+		{{if not $workflow}}
+			<div class="help">{{ctx.Locale.Tr "enterprise.actions.selection_hint"}}</div>
+			<div class="help js-org-scope tw-hidden">{{ctx.Locale.Tr "enterprise.actions.org_scope"}}</div>
+			<div class="text red js-too-many tw-hidden" role="alert">{{ctx.Locale.Tr "enterprise.actions.selection_limit"}}</div>
+			{{if .Editing}}<div class="text orange js-empty tw-hidden" role="alert">{{ctx.Locale.Tr "enterprise.actions.selection_required"}}</div>{{end}}
+		{{end}}
+	</div>
+	<details class="tw-mt-2" open>
+		<summary class="text grey">{{ctx.Locale.Tr (Iif $workflow "enterprise.actions.enter_names" "enterprise.actions.bulk_names")}}</summary>
+		{{if $workflow}}
+			<input class="tw-mt-2" name="name" type="text" maxlength="200" required placeholder="engineering/workflows" aria-label="{{$field}}" spellcheck="false" autocapitalize="none">
+		{{else}}
+			<textarea class="tw-mt-2" name="targets" rows="3" required placeholder="engineering/website" aria-label="{{$field}}" spellcheck="false" autocapitalize="none">{{with .Targets}}{{StringUtils.Join . "\n"}}{{end}}</textarea>
+			<p class="help">{{ctx.Locale.Tr "enterprise.actions.targets_hint"}}</p>
+		{{end}}
+	</details>
+	{{if $workflow}}<p class="help">{{ctx.Locale.Tr "enterprise.actions.workflow_hint"}}</p>{{end}}
+</div>

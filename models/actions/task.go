@@ -13,7 +13,9 @@ import (
 	"gitea.dev/actionslib/pkg/model"
 	runnerv1 "gitea.dev/actionslib/runner/v1"
 	auth_model "gitea.dev/models/auth"
+	"gitea.dev/models/cloudrunner"
 	"gitea.dev/models/db"
+	"gitea.dev/models/quota"
 	"gitea.dev/models/unit"
 	"gitea.dev/modules/actions/jobparser"
 	"gitea.dev/modules/globallock"
@@ -27,16 +29,17 @@ import (
 
 // ActionTask represents a distribution of job
 type ActionTask struct {
-	ID         int64
-	JobID      int64
-	Job        *ActionRunJob     `xorm:"-"`
-	Steps      []*ActionTaskStep `xorm:"-"`
-	Attempt    int64
-	RunnerID   int64              `xorm:"index"`
-	RunnerName string             `xorm:"VARCHAR(255) NOT NULL DEFAULT ''"`
-	Status     Status             `xorm:"index"`
-	Started    timeutil.TimeStamp `xorm:"index"`
-	Stopped    timeutil.TimeStamp `xorm:"index(stopped_log_expired)"`
+	ID           int64
+	JobID        int64
+	Job          *ActionRunJob     `xorm:"-"`
+	Steps        []*ActionTaskStep `xorm:"-"`
+	Attempt      int64
+	RunnerID     int64              `xorm:"index"`
+	RunnerName   string             `xorm:"VARCHAR(255) NOT NULL DEFAULT ''"`
+	Status       Status             `xorm:"index"`
+	Started      timeutil.TimeStamp `xorm:"index"`
+	Stopped      timeutil.TimeStamp `xorm:"index(stopped_log_expired)"`
+	DeadlineUnix timeutil.TimeStamp `xorm:"INDEX NOT NULL DEFAULT 0"`
 
 	RepoID            int64  `xorm:"index"`
 	OwnerID           int64  `xorm:"index"`
@@ -48,12 +51,13 @@ type ActionTask struct {
 	TokenSalt      string // only set for legacy pbkdf2 hashes
 	TokenLastEight string `xorm:"index token_last_eight"`
 
-	LogFilename  string     // file name of log
-	LogInStorage bool       // read log from database or from storage
-	LogLength    int64      // lines count
-	LogSize      int64      // blob size
-	LogIndexes   LogIndexes `xorm:"LONGBLOB"`                   // line number to offset
-	LogExpired   bool       `xorm:"index(stopped_log_expired)"` // files that are too old will be deleted
+	LogFilename      string     // file name of log
+	LogInStorage     bool       // read log from database or from storage
+	LogLength        int64      // lines count
+	LogSize          int64      // blob size
+	LogIndexes       LogIndexes `xorm:"LONGBLOB"`                   // line number to offset
+	LogExpired       bool       `xorm:"index(stopped_log_expired)"` // files that are too old will be deleted
+	LogRetentionDays int64      `xorm:"NOT NULL DEFAULT 0"`         // snapshot at dispatch, -1 keeps forever, 0 follows legacy site settings
 
 	Created timeutil.TimeStamp `xorm:"created"`
 	Updated timeutil.TimeStamp `xorm:"updated index"`
@@ -248,9 +252,10 @@ func CreateTaskForRunner(ctx context.Context, runner *ActionRunner) (task *Actio
 		accessCond = builder.Exists(builder.Select("1").From("action_runner_group").
 			Where(builder.Eq{"id": runner.GroupID, "includes_all_repositories": true})).
 			Or(builder.In("repo_id", builder.Select("repo_id").From("action_runner_access").
-				Where(builder.Eq{"group_id": runner.GroupID})))
+				Where(builder.Eq{"group_id": runner.GroupID}))).
+			Or(sharedRunnerAccess(runner.GroupID))
 	}
-	groupCond := runsOnGroupCond.And(accessCond)
+	groupCond := runsOnGroupCond.And(accessCond, cloudJobCondition(runner))
 
 	// TODO: a more efficient way to filter labels
 	log.Trace("runner labels: %v", runner.AgentLabels)
@@ -258,6 +263,8 @@ func CreateTaskForRunner(ctx context.Context, runner *ActionRunner) (task *Actio
 	// Page through the waiting jobs in run attempt order, so jobs inserted once their parent got ready keep their run's place.
 	// A job that turns waiting behind the cursor bumps the tasks version so the next poll finds it.
 	var cursorAttemptID, cursorID int64
+	var throttled error
+	blocked := make(map[int64]bool)
 	for {
 		sess := JobQueueOptions{RepoID: runner.RepoID, OwnerID: runner.OwnerID, Status: StatusWaiting}.session(ctx).And(groupCond)
 		if cursorID > 0 {
@@ -269,12 +276,20 @@ func CreateTaskForRunner(ctx context.Context, runner *ActionRunner) (task *Actio
 		}
 
 		for _, v := range jobs {
+			if blocked[v.RepoID] {
+				continue
+			}
 			if !runner.matchesRunsOnLabels(v.RunsOnGroup, v.RunsOn) { // groupCond already matched the group
 				continue
 			}
 			task, cancelled, err := claimJobForRunner(ctx, runner, v)
 			if cancelled {
 				cancelledJobs = append(cancelledJobs, v)
+			}
+			if errors.Is(err, quota.ErrExceeded) {
+				// A shared runner can still serve another repository.
+				throttled, blocked[v.RepoID] = err, true
+				continue
 			}
 			if err != nil || task != nil {
 				return task, cancelledJobs, err
@@ -284,7 +299,7 @@ func CreateTaskForRunner(ctx context.Context, runner *ActionRunner) (task *Actio
 
 		// A short page means no waiting jobs remain beyond it.
 		if len(jobs) < pickTaskBatchSize {
-			return nil, cancelledJobs, nil
+			return nil, cancelledJobs, throttled
 		}
 		last := jobs[len(jobs)-1]
 		cursorAttemptID, cursorID = last.RunAttemptID, last.ID
@@ -308,7 +323,23 @@ func claimJobForRunner(ctx context.Context, runner *ActionRunner, job *ActionRun
 		if err := job.Run.Repo.LoadUnits(ctx); err != nil {
 			return err
 		}
-		if !job.Run.Repo.UnitEnabled(ctx, unit.TypeActions) {
+		var lease *cloudrunner.Lease
+		if runner.CloudLeaseID != 0 {
+			var err error
+			lease, err = cloudLeaseForClaim(ctx, runner, job)
+			if err != nil {
+				return err
+			}
+		}
+		enabled := job.Run.Repo.UnitEnabled(ctx, unit.TypeActions)
+		if enabled && job.Run.IsScopedRun {
+			active, err := EffectiveWorkflowSourceForRepo(ctx, job.Run.Repo, job.Run.WorkflowRepoID)
+			if err != nil {
+				return err
+			}
+			enabled = active
+		}
+		if !enabled {
 			job.Status, job.Stopped = StatusCancelled, timeutil.TimeStampNow()
 			affected, err := UpdateRunJob(ctx, job, builder.Eq{"task_id": 0, "status": StatusWaiting}, "status", "stopped")
 			cancelled = err == nil && affected == 1
@@ -332,15 +363,33 @@ func claimJobForRunner(ctx context.Context, runner *ActionRunner, job *ActionRun
 			Started:           now,
 			Status:            StatusRunning,
 			RepoID:            job.RepoID,
-			OwnerID:           job.OwnerID,
+			OwnerID:           job.Run.Repo.OwnerID,
 			CommitSHA:         job.CommitSHA,
 			IsForkPullRequest: job.IsForkPullRequest,
 		}
+		itemPolicies, err := quota.ItemPolicies(ctx, quota.Account{OwnerID: task.OwnerID})
+		if err != nil {
+			return err
+		}
+		task.LogRetentionDays = retentionDays(setting.Actions.LogRetentionDays, itemPolicies["log_bytes"].RetentionDays)
+		if task.LogRetentionDays == 0 {
+			task.LogRetentionDays = -1
+		}
 		task.GenerateAndFillToken()
+		if limit := itemPolicies["runner_seconds"].ItemLimit; limit > 0 {
+			// Snapshot the job's wall-clock ceiling before applying any billing multiplier.
+			if site := int64(setting.Actions.EndlessTaskTimeout / time.Second); site > 0 {
+				limit = min(limit, site)
+			}
+			task.DeadlineUnix = now + timeutil.TimeStamp(limit)
+		}
 
 		workflowJob, err := job.ParseJob()
 		if err != nil {
 			return fmt.Errorf("load job %d: %w", job.ID, err)
+		}
+		if lease != nil {
+			setCloudDeadline(task, lease, workflowJob.TimeoutMinutes)
 		}
 
 		if _, err := e.Insert(task); err != nil {
@@ -380,6 +429,12 @@ func claimJobForRunner(ctx context.Context, runner *ActionRunner, job *ActionRun
 			return errJobAlreadyClaimed
 		}
 
+		if err := bindCloudTask(ctx, lease, task); err != nil {
+			return err
+		}
+		if err := acquireTaskQuota(ctx, task, job, runner, lease, true); err != nil {
+			return err
+		}
 		task.Job = job
 		resultTask = task
 		return nil
@@ -391,13 +446,19 @@ func claimJobForRunner(ctx context.Context, runner *ActionRunner, job *ActionRun
 	return resultTask, cancelled, nil
 }
 
-// runnerStillServes is a plain read, the same conditions in the claim UPDATE would make MySQL lock the rows they read until commit
+// Check grants outside the claim UPDATE so MySQL does not lock every row read by its subqueries.
 func runnerStillServes(ctx context.Context, runner *ActionRunner, job *ActionRunJob) (bool, error) {
 	if runner.OwnerID != 0 && runner.OwnerID != job.Run.Repo.OwnerID {
 		return false, nil
 	}
-	cond := builder.And(builder.Eq{"id": runner.ID, "group_id": runner.GroupID, "is_disabled": false})
+	cond := builder.And(builder.Eq{"id": runner.ID, "group_id": runner.GroupID, "is_disabled": false, "cloud_lease_id": runner.CloudLeaseID})
+	if runner.CloudLeaseID != 0 {
+		cond = cond.And(builder.Eq{"owner_id": 0, "repo_id": 0, "ephemeral": true})
+	}
 	if runner.GroupID != 0 {
+		if ok, err := checkRunnerGroupCapacity(ctx, runner.GroupID, job); err != nil || !ok {
+			return false, err
+		}
 		cond = cond.And(runnerGroupGrantsCond(builder.Eq{"repo_id": job.RepoID}))
 	}
 	return db.Exist[ActionRunner](ctx, cond)
@@ -428,6 +489,9 @@ func ReleaseTaskForRunner(ctx context.Context, task *ActionTask) error {
 		if n != 1 {
 			return fmt.Errorf("release task %d: job %d no longer references it", task.ID, task.JobID)
 		}
+		if err := unbindCloudTask(ctx, task); err != nil {
+			return err
+		}
 
 		if _, err := e.Delete(&ActionTaskStep{TaskID: task.ID}); err != nil {
 			return err
@@ -435,11 +499,27 @@ func ReleaseTaskForRunner(ctx context.Context, task *ActionTask) error {
 		if _, err := e.ID(task.ID).Delete(&ActionTask{}); err != nil {
 			return err
 		}
-		return nil
+		// The runner never received this task. Release its reservation without charging elapsed time.
+		return accountTaskProgress(ctx, task, 0, true)
 	})
 }
 
 func UpdateTask(ctx context.Context, task *ActionTask, cols ...string) error {
+	// A runner streaming logs can be alive even without a state report. Only
+	// inspect its slot when crossing an accounting interval, not for every log chunk.
+	var reportThrough timeutil.TimeStamp
+	if task.Started > 0 && !task.Status.IsDone() && slices.Contains(cols, "log_length") {
+		now := timeutil.TimeStampNow()
+		interval := timeutil.TimeStamp(usageInterval / time.Second)
+		if (now-task.Started)/interval > (task.Updated-task.Started)/interval {
+			reportThrough = now
+		}
+	}
+	if reportThrough > 0 && !db.InTransaction(ctx) {
+		return db.WithTx(ctx, func(ctx context.Context) error {
+			return UpdateTask(ctx, task, cols...)
+		})
+	}
 	sess := db.GetEngine(ctx).ID(task.ID)
 	if len(cols) > 0 {
 		sess.Cols(cols...)
@@ -449,6 +529,9 @@ func UpdateTask(ctx context.Context, task *ActionTask, cols ...string) error {
 	// Automatically delete the ephemeral runner if the task is done
 	if err == nil && task.Status.IsDone() && util.SliceContainsString(cols, "status") {
 		return DeleteEphemeralRunner(ctx, task.RunnerID)
+	}
+	if err == nil && reportThrough > 0 {
+		return accountTaskProgress(ctx, task, reportThrough, false)
 	}
 	return err
 }
@@ -501,7 +584,35 @@ func UpdateTaskByState(ctx context.Context, runnerID int64, state *runnerv1.Task
 			return nil
 		}
 
+		slot, err := quotaSlot(ctx, taskResource, task.ID)
+		if err != nil {
+			return err
+		}
+		reason, err := slot.cloudStopReason(ctx)
+		if err != nil {
+			return err
+		}
 		now := timeutil.TimeStampNow()
+		status := StatusFailure
+		if reason == "" && task.Status == StatusRunning && task.DeadlineUnix > 0 && now >= task.DeadlineUnix {
+			reason = cloudrunner.ReasonPlatformTimeout
+			// A late final report could describe a workflow's own timeout
+			// or cancellation. It cannot establish platform enforcement.
+			if state.Result != runnerv1.Result_RESULT_UNSPECIFIED {
+				reason = cloudrunner.ReasonTaskTimeout
+				if StatusFromResult(state.Result) == StatusCancelled {
+					status = StatusCancelled
+				}
+			}
+		}
+		if reason != "" {
+			if err := stopTask(ctx, task.ID, status, reason); err != nil {
+				return err
+			}
+			stopped, err := GetTaskByID(ctx, task.ID)
+			task = stopped
+			return err
+		}
 		// state.Result is not unspecified means the task is finished
 		if state.Result != runnerv1.Result_RESULT_UNSPECIFIED {
 			if task.Status == StatusCancelling {
@@ -530,8 +641,16 @@ func UpdateTaskByState(ctx context.Context, runnerID int64, state *runnerv1.Task
 			}
 		}
 
+		if err := slot.accountProgress(ctx, task, now, task.Status.IsDone()); err != nil {
+			return err
+		}
 		if err := task.LoadAttributes(ctx); err != nil {
 			return err
+		}
+		if task.Status.IsDone() {
+			if err := finishCloudTask(ctx, task, cloudrunner.ReasonCompleted); err != nil {
+				return err
+			}
 		}
 
 		if len(reportedSteps) > 0 {
@@ -556,8 +675,23 @@ func UpdateTaskByState(ctx context.Context, runnerID int64, state *runnerv1.Task
 }
 
 func StopTask(ctx context.Context, taskID int64, status Status) error {
+	return stopTask(ctx, taskID, status, cloudrunner.ReasonInterrupted)
+}
+
+// StopTimedOutTask distinguishes a server deadline from site-wide cleanup,
+// runner loss and externally requested stops.
+func StopTimedOutTask(ctx context.Context, taskID int64, deadline bool) error {
+	return stopTask(ctx, taskID, StatusFailure, util.Iif(deadline, cloudrunner.ReasonPlatformTimeout, cloudrunner.ReasonTaskTimeout))
+}
+
+func stopTask(ctx context.Context, taskID int64, status Status, reason string) error {
 	if !status.IsDone() && status != StatusCancelling {
 		return fmt.Errorf("cannot stop task with status %v", status)
+	}
+	if !db.InTransaction(ctx) {
+		return db.WithTx(ctx, func(ctx context.Context) error {
+			return stopTask(ctx, taskID, status, reason)
+		})
 	}
 	e := db.GetEngine(ctx)
 
@@ -572,6 +706,12 @@ func StopTask(ctx context.Context, taskID int64, status Status) error {
 	}
 
 	now := timeutil.TimeStampNow()
+	if reason == cloudrunner.ReasonPlatformTimeout && (task.Status != StatusRunning || task.DeadlineUnix <= 0 || now < task.DeadlineUnix) {
+		return nil
+	}
+	if task.Status == StatusCancelling && status.IsDone() {
+		status = StatusCancelled
+	}
 	if status == StatusCancelling {
 		runner, err := GetRunnerByID(ctx, task.RunnerID)
 		if err != nil {
@@ -616,11 +756,22 @@ func StopTask(ctx context.Context, taskID int64, status Status) error {
 		return err
 	}
 
+	through := now
+	if task.Updated > 0 && task.Updated.AddDuration(taskReportTimeout) < now {
+		through = task.Updated // do not charge for waiting to discover a lost runner
+		reason = cloudrunner.ReasonLost
+	}
 	if err := UpdateTask(ctx, task, "status", "stopped"); err != nil {
+		return err
+	}
+	if err := accountTaskProgress(ctx, task, through, true); err != nil {
 		return err
 	}
 
 	if err := task.LoadAttributes(ctx); err != nil {
+		return err
+	}
+	if err := finishCloudTask(ctx, task, reason); err != nil {
 		return err
 	}
 
@@ -634,12 +785,18 @@ func StopTask(ctx context.Context, taskID int64, status Status) error {
 	return nil
 }
 
-func FindOldTasksToExpire(ctx context.Context, olderThan timeutil.TimeStamp, limit int) ([]*ActionTask, error) {
+func FindOldTasksToExpire(ctx context.Context, now timeutil.TimeStamp, limit int) ([]*ActionTask, error) {
 	e := db.GetEngine(ctx)
 
 	tasks := make([]*ActionTask, 0, limit)
-	// Check "stopped > 0" to avoid deleting tasks that are still running
-	return tasks, e.Where("stopped > 0 AND stopped < ? AND log_expired = ?", olderThan, false).
+	// Existing logs have no snapshot and retain the instance's original cleanup behavior.
+	var legacyCutoff timeutil.TimeStamp
+	if days := setting.Actions.LogRetentionDays; days > 0 && days <= int64(now)/timeutil.Day {
+		legacyCutoff = now.Add(-days * timeutil.Day)
+	}
+	return tasks, e.Where("stopped > 0 AND stopped < ? AND log_expired = ?", now.Add(-timeutil.Day), false).
+		And("(log_retention_days = 0 AND stopped < ?) OR (log_retention_days > 0 AND log_retention_days * ? < ? - stopped)", legacyCutoff, timeutil.Day, now).
+		Asc("stopped", "id").
 		Limit(limit).
 		Find(&tasks)
 }

@@ -20,6 +20,7 @@ import (
 	git_model "gitea.dev/models/git"
 	perm_model "gitea.dev/models/perm"
 	access_model "gitea.dev/models/perm/access"
+	"gitea.dev/models/quota"
 	repo_model "gitea.dev/models/repo"
 	"gitea.dev/models/unit"
 	user_model "gitea.dev/models/user"
@@ -39,6 +40,8 @@ import (
 
 // requestContext contain variables from the HTTP request.
 type requestContext struct {
+	batch         bool
+	throughServer bool
 	User          string
 	Repo          string
 	Authorization string
@@ -192,6 +195,7 @@ func BatchHandler(ctx *context.Context) {
 
 	rc := getRequestContext(ctx)
 
+	rc.batch = true
 	accessMode := util.Iif(isUpload, perm_model.AccessModeWrite, perm_model.AccessModeRead)
 	repository := getAuthenticatedRepository(ctx, rc, false, accessMode, auth_model.GetScopeLevelFromAccessMode(accessMode))
 	if repository == nil {
@@ -203,6 +207,17 @@ func BatchHandler(ctx *context.Context) {
 		return
 	}
 
+	maxFileSize := setting.LFS.MaxFileSize
+	if isUpload {
+		limit, _, err := quota.ItemPolicy(ctx, repository.OwnerID, "lfs_bytes")
+		if err != nil {
+			writeStatus(ctx, http.StatusInternalServerError)
+			return
+		}
+		if limit > 0 && (maxFileSize <= 0 || limit < maxFileSize) {
+			maxFileSize = limit
+		}
+	}
 	contentStore := lfs_module.NewContentStore()
 
 	var responseObjects []*lfs_module.ObjectResponse
@@ -252,10 +267,10 @@ func BatchHandler(ctx *context.Context) {
 			}
 
 			var err *lfs_module.ObjectError
-			if !exists && setting.LFS.MaxFileSize > 0 && p.Size > setting.LFS.MaxFileSize {
+			if !exists && maxFileSize > 0 && p.Size > maxFileSize {
 				err = &lfs_module.ObjectError{
 					Code:    http.StatusUnprocessableEntity,
-					Message: fmt.Sprintf("Size must be less than or equal to %d", setting.LFS.MaxFileSize),
+					Message: fmt.Sprintf("Size must be less than or equal to %d", maxFileSize),
 				}
 			}
 
@@ -325,6 +340,9 @@ func UploadHandler(ctx *context.Context) {
 				return err
 			}
 			if meta == nil {
+				if err := quota.CheckItem(ctx, repository.OwnerID, "lfs_bytes", p.Size); err != nil {
+					return err
+				}
 				// The file exists but is not linked to this repo, or the file is being uploaded.
 				// The upload gets verified by hashing and size comparison to prove access to it.
 				// Keep in mind: here the file might be incomplete due to concurrent uploading, so the verification might fail.
@@ -335,11 +353,9 @@ func UploadHandler(ctx *context.Context) {
 				}
 			}
 		} else if errors.Is(err, fs.ErrNotExist) {
-			// not exist, store it into the store
-			if err := contentStore.Put(p, ctx.Req.Body); err != nil {
-				log.Error("Error putting LFS MetaObject [%s] into content store. Error: %v", p.Oid, err)
-				return err
-			}
+			return git_model.StoreLFSObject(ctx, repository.OwnerID, repository.ID, p, func() error {
+				return contentStore.Put(p, ctx.Req.Body)
+			})
 		} else {
 			log.Error("Unable to check LFS OID[%s] stat. Error: %v", p.Oid, err)
 			return err
@@ -350,7 +366,9 @@ func UploadHandler(ctx *context.Context) {
 
 	defer ctx.Req.Body.Close()
 	if err := uploadOrVerify(); err != nil {
-		if errors.Is(err, lfs_module.ErrSizeMismatch) || errors.Is(err, lfs_module.ErrHashMismatch) {
+		if errors.Is(err, quota.ErrExceeded) {
+			writeStatusMessage(ctx, http.StatusRequestEntityTooLarge, err.Error())
+		} else if errors.Is(err, lfs_module.ErrSizeMismatch) || errors.Is(err, lfs_module.ErrHashMismatch) {
 			log.Error("Upload does not match LFS MetaObject [%s]. Error: %v", p.Oid, err)
 			writeStatusMessage(ctx, http.StatusUnprocessableEntity, err.Error())
 		} else {
@@ -462,6 +480,14 @@ func getAuthenticatedRepository(ctx *context.Context, rc *requestContext, requir
 		return nil
 	}
 
+	if rc.batch {
+		if !ctx.MeterLFSGrant(ctx.Doer, repository.OwnerID, repository.ID, accessMode == perm_model.AccessModeWrite) {
+			return nil
+		}
+		rc.throughServer = !context.AllowDirectTraffic(ctx)
+	} else if !ctx.MeterTraffic(ctx.Doer, repository.OwnerID, repository.ID, "lfs") {
+		return nil
+	}
 	return repository
 }
 
@@ -473,7 +499,7 @@ func buildObjectResponse(rc *requestContext, pointer lfs_module.Pointer, downloa
 		rep.Actions = make(map[string]*lfs_module.Link)
 		if download {
 			var link *lfs_module.Link
-			if setting.LFS.Storage.ServeDirect() {
+			if !rc.throughServer && setting.LFS.Storage.ServeDirect() {
 				// If we have a signed url (S3, object storage), redirect to this directly.
 				// DO NOT USE the http POST method coming from the lfs batch endpoint
 				u, err := storage.LFS.ServeDirectURL(pointer.RelativePath(), pointer.Oid, http.MethodGet, nil)

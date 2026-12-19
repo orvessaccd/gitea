@@ -89,6 +89,11 @@ func validateRerun(ctx context.Context, run *actions_model.ActionRun, repo *repo
 	cfgUnit := repo.MustGetUnit(ctx, unit.TypeActions)
 	cfg := cfgUnit.ActionsConfig()
 	if run.IsScopedRun {
+		if active, err := actions_model.EffectiveWorkflowSourceForRepo(ctx, repo, run.WorkflowRepoID); err != nil {
+			return err
+		} else if !active {
+			return util.NewInvalidArgumentErrorf("workflow source no longer available")
+		}
 		// a required scoped workflow can never be opted out, so a stale disabled flag must not block rerun
 		optedOut, err := actions_model.IsScopedWorkflowOptedOut(ctx, cfg, repo.OwnerID, run.WorkflowRepoID, run.WorkflowID)
 		if err != nil {
@@ -343,7 +348,7 @@ func execRerunPlan(ctx context.Context, plan *rerunPlan) (*actions_model.ActionR
 				markJobPassThrough(newJob, templateJob, plan.ancestorAttemptJobIDs.Contains(templateJob.AttemptJobID))
 			}
 
-			if err := db.Insert(ctx, newJob); err != nil {
+			if err := actions_model.InsertRunJob(ctx, newJob); err != nil {
 				return err
 			}
 			templateIDToNewID[templateJob.ID] = newJob.ID

@@ -481,6 +481,12 @@ func CollectAllDescendantJobs(parent *ActionRunJob, allJobs []*ActionRunJob) []*
 }
 
 func UpdateRunJob(ctx context.Context, job *ActionRunJob, cond builder.Cond, cols ...string) (int64, error) {
+	// Persist queue occupancy together with the status transition, including standalone cancellations.
+	if !db.InTransaction(ctx) && (slices.Contains(cols, "status") || (len(cols) == 0 && job.Status != 0)) {
+		return db.WithTx2(ctx, func(ctx context.Context) (int64, error) {
+			return UpdateRunJob(ctx, job, cond, cols...)
+		})
+	}
 	e := db.GetEngine(ctx)
 
 	sess := e.ID(job.ID)
@@ -513,6 +519,16 @@ func UpdateRunJob(ctx context.Context, job *ActionRunJob, cond builder.Cond, col
 
 	// Reusable workflow caller jobs are never picked up by runners, so they don't need a task-version bump.
 	if statusUpdated && !job.IsReusableCaller {
+		if job.Status.IsWaiting() {
+			// Restoring an undelivered claim is not a new submission.
+			if err := queueJob(ctx, job, !slices.Contains(cols, "task_id")); err != nil {
+				return 0, err
+			}
+		} else if job.Status.IsRunning() || (job.TaskID == 0 && job.Status.IsDone()) {
+			if err := releaseQuotaSlot(ctx, queueResource, job.ID); err != nil {
+				return 0, err
+			}
+		}
 		switch {
 		case job.Status.IsWaiting():
 			// A job returning to the waiting queue is work a runner can pick up, so bump the

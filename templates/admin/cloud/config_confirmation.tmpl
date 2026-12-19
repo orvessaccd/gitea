@@ -1,0 +1,33 @@
+{{$title := ctx.Locale.Tr (print "cloud_runner.config." .Op "_" .Root.CloudTab)}}
+<template id="cloud-config-{{.Op}}">
+	<dialog class="modal-dialog">
+		<div class="header">
+			{{$title}}
+			<button type="button" class="close-modal"></button>
+		</div>
+		<form class="ui form form-fetch-action" method="post" action="{{.Root.Link}}">
+			<input type="hidden" name="tab" value="{{.Root.CloudTab}}">
+			<input type="hidden" name="op" value="{{.Op}}">
+			<input type="hidden" name="id">
+			<input type="hidden" name="revision">
+			<input type="hidden" name="page" value="{{.Root.CloudConfigPage}}">
+			<div class="content">
+				<p><strong class="cloud-config-name tw-break-anywhere"></strong></p>
+				<p>{{ctx.Locale.Tr (print "cloud_runner.config.help_" .Op "_" .Root.CloudTab)}}</p>
+				{{if eq .Op "enable"}}
+					<div class="required field">
+						<div class="ui checkbox">
+							<input type="checkbox" id="cloud-confirm-cost" name="confirmed" value="1" required>
+							<label for="cloud-confirm-cost">{{ctx.Locale.Tr "cloud_runner.config.confirm_cost"}}</label>
+						</div>
+					</div>
+				{{end}}
+			</div>
+			{{if eq .Op "delete"}}
+				{{template "base/modal_actions_confirm" dict "ModalButtonDangerText" $title}}
+			{{else}}
+				{{template "base/modal_actions_confirm" dict "ModalButtonTypes" "confirm" "ModalButtonOkText" $title}}
+			{{end}}
+		</form>
+	</dialog>
+</template>

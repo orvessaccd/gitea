@@ -74,3 +74,24 @@ func TestApplyDeclareRequestToRunnerUnchangedCapabilityOmitsColumn(t *testing.T)
 	assert.Equal(t, []string{"agent_labels", "version"}, cols)
 	assert.True(t, runner.HasCancellingSupport)
 }
+
+func TestCloudRunnerRegistrationRejectsInvalidToken(t *testing.T) {
+	service := &Service{}
+	req := &runnerv1.RegisterRequest{Token: "cloud_not-a-token", Name: "untrusted"}
+	_, err := service.Register(t.Context(), req)
+	require.Error(t, err)
+	assert.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err))
+	assert.NotContains(t, err.Error(), req.Token)
+}
+
+func TestCloudRunnerDeclareKeepsAssignedLabels(t *testing.T) {
+	runner := &actions_model.ActionRunner{CloudLeaseID: 42, Ephemeral: true, AgentLabels: []string{"cloud-linux"}}
+	cols := applyDeclareRequestToRunner(runner, &runnerv1.DeclareRequest{
+		Labels: []string{"arbitrary", "production"}, Version: "v1", Capabilities: []string{runnerCapabilityCancelling},
+	})
+	assert.Equal(t, []string{"version", "has_cancelling_support"}, cols)
+	assert.Equal(t, []string{"cloud-linux"}, runner.AgentLabels)
+	assert.True(t, runner.Ephemeral)
+	assert.True(t, runner.HasCancellingSupport)
+	assert.Equal(t, "v1", runner.Version)
+}

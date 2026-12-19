@@ -193,6 +193,7 @@ func ReadRepoNotifications(ctx *context.APIContext) {
 	}
 
 	opts := &activities_model.FindNotificationOptions{
+		VisibleTo:         activities_model.NotificationVisibleCond(ctx, ctx.Doer),
 		UserID:            ctx.Doer.ID,
 		RepoID:            ctx.Repo.Repository.ID,
 		UpdatedBeforeUnix: lastRead,

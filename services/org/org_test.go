@@ -4,18 +4,25 @@
 package org
 
 import (
+	"context"
 	"testing"
 
 	actions_model "gitea.dev/models/actions"
 	auth_model "gitea.dev/models/auth"
 	"gitea.dev/models/db"
+	enterprise_model "gitea.dev/models/enterprise"
 	issues_model "gitea.dev/models/issues"
 	"gitea.dev/models/organization"
 	repo_model "gitea.dev/models/repo"
 	"gitea.dev/models/unittest"
 	user_model "gitea.dev/models/user"
+	"gitea.dev/modules/reqctx"
+	"gitea.dev/modules/setting"
 	"gitea.dev/modules/structs"
+	"gitea.dev/modules/test"
 	"gitea.dev/modules/util"
+	"gitea.dev/modules/web/middleware"
+	"gitea.dev/services/audit"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -23,6 +30,53 @@ import (
 
 func TestMain(m *testing.M) {
 	unittest.MainTest(m)
+}
+
+func TestEnterpriseVisibilityAudit(t *testing.T) {
+	require.NoError(t, unittest.PrepareTestDatabase())
+	defer test.MockVariableValue(&setting.Audit.RecordOutput, setting.AuditRecordOutputDisabled)()
+	ctx := reqctx.NewRequestContextForTest(t)
+	actor := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 5})
+	ctx.GetData()[middleware.ContextDataKeySignedUser] = actor
+	org := unittest.AssertExistsAndLoadBean(t, &organization.Organization{ID: 6})
+	require.ErrorIs(t, ChangeOrganizationVisibility(ctx, org, structs.VisibleTypeInternal), util.ErrInvalidArgument)
+	assert.Equal(t, structs.VisibleTypePublic, org.Visibility)
+	ent := &enterprise_model.Enterprise{Slug: "audit-scope", Name: "Audit scope", CreatorID: actor.ID}
+	require.NoError(t, db.Insert(ctx, ent))
+	require.NoError(t, db.Insert(ctx, &enterprise_model.Org{EnterpriseID: ent.ID, OrgID: org.ID}))
+
+	// The API wraps the same service used on the settings page in an outer transaction.
+	stale := *org
+	require.NoError(t, db.WithTx(ctx, func(tx context.Context) error {
+		return ChangeOrganizationVisibility(tx, org, structs.VisibleTypeInternal)
+	}))
+	require.ErrorIs(t, ChangeOrganizationVisibility(ctx, &stale, structs.VisibleTypePrivate), util.ErrInvalidArgument)
+	require.NoError(t, ChangeOrganizationVisibility(ctx, org, structs.VisibleTypeInternal))
+	require.ErrorIs(t, db.WithTx(ctx, func(tx context.Context) error {
+		pending := *org
+		if err := ChangeOrganizationVisibility(tx, &pending, structs.VisibleTypeLimited); err != nil {
+			return err
+		}
+		return context.Canceled
+	}), context.Canceled)
+	unittest.AssertExistsAndLoadBean(t, &organization.Organization{ID: org.ID, Visibility: structs.VisibleTypeInternal})
+	filter := enterprise_model.AuditFilter{Action: "org.visibility"}
+	rows, count, err := enterprise_model.ListAudit(ctx, ent.ID, filter)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, count)
+	require.Len(t, rows, 1)
+	assert.Equal(t, actor.ID, rows[0].ActorID)
+	assert.Equal(t, "org=6 old_visibility=public new_visibility=internal", rows[0].Detail)
+
+	setting.Audit.RecordOutput = setting.AuditRecordOutputDatabase
+	admin := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 1})
+	require.NoError(t, ChangeOrganizationVisibility(audit.WithDoer(ctx, admin), org, structs.VisibleTypePrivate))
+	filter.ActorID = admin.ID
+	rows, count, err = enterprise_model.ListAudit(ctx, ent.ID, filter)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, count)
+	require.Len(t, rows, 1)
+	assert.Equal(t, "org=6 old_visibility=internal new_visibility=private", rows[0].Detail)
 }
 
 func TestOrg(t *testing.T) {

@@ -1,4 +1,4 @@
-<div class="ui container">
+<div class="ui container"{{if .OwnerEnterprise}} role="navigation" aria-label="{{.Org.DisplayName}}"{{end}}>
 	<overflow-menu class="ui secondary pointing tabular borderless menu tw-mb-4">
 		<div class="overflow-menu-items">
 			{{if .HasOrgProfileReadme}}

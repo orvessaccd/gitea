@@ -1,0 +1,5 @@
+<div class="enterprise-counts">
+	<a href="{{.Link}}/orgs" class="muted flex-text-inline">{{svg "octicon-organization"}} {{ctx.Locale.Tr "enterprise.nav.orgs"}} <strong>{{CountFmt .OrgCount}}</strong></a>
+	<a href="{{.Link}}/repositories" class="muted flex-text-inline">{{svg "octicon-repo"}} {{ctx.Locale.Tr "enterprise.nav.repositories"}} <strong>{{CountFmt .RepoCount}}</strong></a>
+	<a href="{{.Link}}/members" class="muted flex-text-inline" data-tooltip-content="{{ctx.Locale.Tr "enterprise.portal.active_members"}}">{{svg "octicon-people"}} {{ctx.Locale.Tr "enterprise.nav.members"}} <strong>{{CountFmt .MemberCount}}</strong></a>
+</div>

@@ -1,0 +1,47 @@
+{{if .PolicyReturn}}
+	<a class="flex-text-inline tw-mb-3" href="{{.PolicyReturn}}">{{svg "octicon-arrow-left"}} {{ctx.Locale.Tr "usage.policy.back_account"}}</a>
+{{end}}
+<div class="ui segment">
+	<div class="flex-left-right tw-flex-wrap tw-gap-3">
+		<form class="ui form ignore-dirty usage-scope-picker" method="get" data-global-init="initUsageScope">
+			<input type="hidden" name="tab" value="policies">
+			{{range $key, $values := .PolicyOrigin}}<input type="hidden" name="{{$key}}" value="{{index $values 0}}">{{end}}
+			<label for="usage-template" class="flex-text-inline tw-font-semibold">{{svg "octicon-package" 18}} {{ctx.Locale.Tr "usage.policy.scope"}}</label>
+			<select class="ui search dropdown" id="usage-template" name="plan">
+				<option value="">{{ctx.Locale.Tr "usage.site_defaults"}}</option>
+				{{range $name := .Plans}}
+					<option value="{{$name}}"{{if eq $.Plan $name}} selected{{end}}>{{ctx.Locale.Tr "usage.policy.from_plan" $name}}</option>
+				{{end}}
+				{{if .DraftPlan}}<option value="{{.Plan}}" selected>{{ctx.Locale.Tr "usage.policy.from_plan" .Plan}}</option>{{end}}
+			</select>
+			{{if .Plan}}
+				<a class="flex-text-inline" href="{{QueryBuild .PolicyURL "plan" ""}}">{{svg "octicon-arrow-left"}} {{ctx.Locale.Tr "usage.site_defaults"}}</a>
+			{{end}}
+		</form>
+		<button type="button" class="ui small primary button show-modal" data-modal="#usage-new-plan">{{svg "octicon-plus"}} {{ctx.Locale.Tr "usage.policy.new_plan"}}</button>
+	</div>
+	{{if .DraftPlan}}
+		<div class="ui info message">{{ctx.Locale.Tr "usage.policy.draft"}}</div>
+	{{else}}
+		<p class="tw-mt-2 tw-mb-0 tw-text-text-light">{{ctx.Locale.Tr (Iif .Plan "usage.policy.plan_help" "usage.policy.template_help")}}</p>
+	{{end}}
+	{{if .ExistingPlan}}<div class="ui warning message">{{ctx.Locale.Tr "usage.policy.exists"}}</div>{{end}}
+</div>
+<template id="usage-new-plan">
+	<dialog class="modal-dialog usage-policy-dialog">
+		<div class="header">{{ctx.Locale.Tr "usage.policy.create_title"}}<button type="button" class="close-modal"></button></div>
+		<form class="ui form ignore-dirty" method="get" action="{{.Link}}">
+			<input type="hidden" name="tab" value="policies">
+			<input type="hidden" name="create_plan" value="1">
+			{{range $key, $values := .PolicyOrigin}}<input type="hidden" name="{{$key}}" value="{{index $values 0}}">{{end}}
+			<div class="content">
+				<div class="required field">
+					<label for="usage-new-plan-name">{{ctx.Locale.Tr "usage.policy.plan_name"}}</label>
+					<input type="text" id="usage-new-plan-name" name="plan" maxlength="64" pattern=".*\S.*" required autofocus>
+					<p class="help">{{ctx.Locale.Tr "usage.policy.create_new_help"}} {{ctx.Locale.Tr "usage.policy.plan_creation_help"}}</p>
+				</div>
+			</div>
+			{{template "base/modal_actions_confirm" dict "ModalButtonTypes" "confirm" "ModalButtonOkText" (ctx.Locale.Tr "usage.policy.next")}}
+		</form>
+	</dialog>
+</template>

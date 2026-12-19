@@ -29,6 +29,7 @@ func TestUserSettings(t *testing.T) {
 	t.Run("DeleteEmail", testUserSettingsDeleteEmail)
 	t.Run("Delete", testUserSettingsDelete)
 	t.Run("Pages", testUserSettingsPages)
+	t.Run("PageRenderTime", testUserSettingsPageRenderTime)
 	t.Run("Security", testUserSettingsSecurity)
 	t.Run("Applications", testUserSettingsApplications)
 	t.Run("Keys", testUserSettingsKeys)
@@ -233,6 +234,42 @@ func testUserSettingsPages(t *testing.T) {
 			assertNavbar(t, doc)
 		})
 	}
+}
+
+func testUserSettingsPageRenderTime(t *testing.T) {
+	const appearance = "/user/settings/appearance"
+	check := func(session *TestSession, page string, enabled bool) {
+		t.Helper()
+		resp := session.MakeRequest(t, NewRequest(t, "GET", page), http.StatusOK)
+		doc := NewHTMLParser(t, resp.Body)
+		AssertHTMLElement(t, doc, ".page-footer #footer-theme-selector", true)
+		AssertHTMLElement(t, doc, ".page-footer .language-menu", true)
+		AssertHTMLElement(t, doc, ".page-footer .left-links, .page-footer a[href='https://about.gitea.com']", false)
+		AssertHTMLElement(t, doc, ".page-footer .page-render-time", enabled)
+		if enabled {
+			assert.Regexp(t, `^[0-9]+ms$`, doc.Find(".page-footer .page-render-time strong").Text())
+		}
+		if page == appearance {
+			AssertHTMLElement(t, doc, "input[name=show_page_render_time]", true)
+			AssertHTMLElement(t, doc, "input[name=show_page_render_time][checked]", enabled)
+		}
+	}
+
+	session := loginUser(t, "user2")
+	save := func(values map[string]string) {
+		t.Helper()
+		req := NewRequestWithValues(t, "POST", appearance+"/page_timing", values)
+		resp := session.MakeRequest(t, req, http.StatusSeeOther)
+		assert.Equal(t, appearance, resp.Header().Get("Location"))
+	}
+	check(session, appearance, false)
+	save(map[string]string{"show_page_render_time": "on"})
+	check(session, appearance, true)
+	check(session, "/user/settings", true)
+	check(nil, "/user/login", false)
+	check(loginUser(t, "user1"), appearance, false)
+	save(nil)
+	check(session, appearance, false)
 }
 
 func testUserSettingsSecurity(t *testing.T) {

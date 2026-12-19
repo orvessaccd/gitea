@@ -50,7 +50,7 @@ func getSettingsScope(ctx *context.Context) (*settingsScope, error) {
 		scope.LinkPrefix, scope.Template = setting.AppSubURL+"/user/settings/actions", "user/settings/actions"
 	case ctx.Data["PageIsAdmin"] == true:
 		scope.Kind, scope.BelongingScope = settingsScopeAdmin, actions_model.BelongingScopeGlobal()
-		scope.LinkPrefix, scope.Template = setting.AppSubURL+"/-/admin/actions", "admin/actions"
+		scope.LinkPrefix, scope.Template = setting.AppSubURL+"/-/AdminTools/actions", "admin/actions"
 	default:
 		return nil, errors.New("getSettingsScope: not an actions settings page")
 	}

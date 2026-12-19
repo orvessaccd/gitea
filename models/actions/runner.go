@@ -14,6 +14,7 @@ import (
 	runnerv1 "gitea.dev/actionslib/runner/v1"
 	auth_model "gitea.dev/models/auth"
 	"gitea.dev/models/db"
+	"gitea.dev/models/enterprise"
 	repo_model "gitea.dev/models/repo"
 	"gitea.dev/models/shared/types"
 	user_model "gitea.dev/models/user"
@@ -65,7 +66,8 @@ type ActionRunner struct {
 	GroupID     int64              `xorm:"INDEX NOT NULL DEFAULT 0"`
 	Group       *ActionRunnerGroup `xorm:"-"`
 	// Store if this is a runner that only ever get one single job assigned
-	Ephemeral bool `xorm:"ephemeral NOT NULL DEFAULT false"`
+	Ephemeral    bool  `xorm:"ephemeral NOT NULL DEFAULT false"`
+	CloudLeaseID int64 `xorm:"NOT NULL DEFAULT 0"`
 	// Store if this runner is disabled and should not pick up new jobs
 	IsDisabled bool `xorm:"is_disabled NOT NULL DEFAULT false"`
 	// Store if this runner supports the StatusCancelling flow
@@ -391,8 +393,16 @@ func DeleteRunner(ctx context.Context, id int64) error {
 		return err
 	}
 
-	_, err := db.DeleteByID[ActionRunner](ctx, id)
-	return err
+	return deleteRunner(ctx, id)
+}
+
+func deleteRunner(ctx context.Context, id int64) error {
+	return db.WithTx(ctx, func(ctx context.Context) error {
+		if _, err := db.DeleteByID[ActionRunner](ctx, id); err != nil {
+			return err
+		}
+		return releaseQuotaSlot(ctx, runnerResource, id)
+	})
 }
 
 // DeleteEphemeralRunner deletes a ephemeral runner by given ID.
@@ -408,8 +418,7 @@ func DeleteEphemeralRunner(ctx context.Context, id int64) error {
 		return nil
 	}
 
-	_, err = db.DeleteByID[ActionRunner](ctx, id)
-	return err
+	return deleteRunner(ctx, id)
 }
 
 // CreateRunner creates new runner.
@@ -420,7 +429,17 @@ func CreateRunner(ctx context.Context, t *ActionRunner) error {
 		t.OwnerID = 0
 	}
 	t.Name = util.EllipsisDisplayString(t.Name, 255)
-	return db.Insert(ctx, t)
+	return db.WithTx(ctx, func(ctx context.Context) error {
+		if allowed, err := enterprise.RunnerRegistrationAllowed(ctx, t.GroupID); err != nil {
+			return err
+		} else if !allowed {
+			return util.ErrPermissionDenied
+		}
+		if err := db.Insert(ctx, t); err != nil {
+			return err
+		}
+		return registerRunnerQuota(ctx, t, true)
+	})
 }
 
 func CountRunnersWithoutBelongingOwner(ctx context.Context) (int64, error) {

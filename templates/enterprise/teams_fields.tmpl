@@ -1,0 +1,8 @@
+<div class="required field">
+	<label for="name">{{ctx.Locale.Tr "org.team_name"}}</label>
+	<input name="name" id="name" value="{{if .Team}}{{.Team.Name}}{{end}}" maxlength="80" required>
+</div>
+<div class="field">
+	<label for="description">{{ctx.Locale.Tr "org.team_desc"}}</label>
+	<textarea name="description" id="description" rows="3" maxlength="255">{{if .Team}}{{.Team.Description}}{{end}}</textarea>
+</div>

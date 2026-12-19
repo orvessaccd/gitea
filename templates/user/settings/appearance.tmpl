@@ -59,6 +59,23 @@
 			</form>
 		</div>
 
+		<h4 class="ui top attached header">
+			{{ctx.Locale.Tr "settings.preferences"}}
+		</h4>
+		<div class="ui attached segment">
+			<form class="ui form" action="{{.Link}}/page_timing" method="post">
+				<div class="inline field">
+					<div class="ui checkbox">
+						<input id="show-page-render-time" name="show_page_render_time" type="checkbox" {{if ctx.ShowPageRenderTime}}checked{{end}}>
+						<label for="show-page-render-time">{{ctx.Locale.Tr "settings.show_page_render_time"}}</label>
+					</div>
+				</div>
+				<div class="field">
+					<button type="submit" class="ui primary button">{{ctx.Locale.Tr "save"}}</button>
+				</div>
+			</form>
+		</div>
+
 		<!-- Shown comment event types -->
 		<h4 class="ui top attached header">
 			{{ctx.Locale.Tr "settings.hidden_comment_types"}}

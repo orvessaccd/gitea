@@ -11,6 +11,8 @@ import (
 	"unicode/utf8"
 
 	"gitea.dev/models/db"
+	enterprise_model "gitea.dev/models/enterprise"
+	"gitea.dev/models/quota"
 	repo_model "gitea.dev/models/repo"
 	user_model "gitea.dev/models/user"
 	"gitea.dev/modules/container"
@@ -130,7 +132,57 @@ func FindRunnerGroups(ctx context.Context, ownerID int64) ([]*ActionRunnerGroup,
 }
 
 func groupGrantsCond(repoCond builder.Cond) builder.Cond {
-	return builder.Eq{"includes_all_repositories": true}.Or(builder.In("id", builder.Select("group_id").From("action_runner_access").Where(repoCond)))
+	shared := enterprise_model.ActionScope("repository.id AS repo_id, enterprise_action.ref_id AS group_id", enterprise_model.ActionRunnerGroup)
+	return builder.Eq{"includes_all_repositories": true}.
+		Or(builder.In("id", builder.Select("group_id").From("action_runner_access").Where(repoCond))).
+		Or(builder.In("id", builder.Select("group_id").From(shared, "granted_repos").Where(repoCond)))
+}
+
+func sharedRunnerAccess(groupID int64) builder.Cond {
+	repos := enterprise_model.ActionScope("repository.id", enterprise_model.ActionRunnerGroup).
+		And(builder.Eq{"enterprise_action.ref_id": groupID})
+	return builder.In("repo_id", repos).And(builder.Eq{"is_fork_pull_request": false})
+}
+
+// Serialize the limit check and the subsequent task insertion across all members of a shared group.
+func checkRunnerGroupCapacity(ctx context.Context, groupID int64, job *ActionRunJob) (bool, error) {
+	group, ok, err := db.Get[enterprise_model.Action](ctx, builder.Eq{"kind": enterprise_model.ActionRunnerGroup, "ref_id": groupID})
+	if err != nil {
+		return false, err
+	}
+	if !ok {
+		return true, nil
+	}
+	if job.IsForkPullRequest || job.Run.IsForkPullRequest || job.Run.NeedApproval || group.Disabled {
+		return false, nil
+	}
+	if group.MaxConcurrent <= 0 {
+		return true, nil
+	}
+	e := db.GetEngine(ctx)
+	if _, err = e.Exec("UPDATE enterprise_action SET max_concurrent = max_concurrent WHERE id = ?", group.ID); err != nil {
+		return false, err
+	}
+	n, err := e.Where(builder.In("runner_id", builder.Select("id").From("action_runner").Where(builder.Eq{"group_id": groupID}))).
+		In("status", StatusRunning, StatusCancelling).Count(new(ActionTask))
+	if err != nil {
+		return false, err
+	}
+	if n >= int64(group.MaxConcurrent) {
+		return false, quota.ErrExceeded
+	}
+	return true, nil
+}
+
+func ensureNativeRunnerGroup(ctx context.Context, groupID int64) error {
+	id, err := enterprise_model.RunnerEnterpriseID(ctx, groupID)
+	if err != nil {
+		return err
+	}
+	if id != 0 {
+		return util.NewPermissionDeniedErrorf("manage this runner group in its enterprise")
+	}
+	return nil
 }
 
 // FindVisibleRunnerGroups lists the owner's groups and the global ones granting its repositories, repoID and groupID narrow them when set
@@ -159,6 +211,9 @@ func UpdateRunnerGroup(ctx context.Context, group *ActionRunnerGroup, includesAl
 	return db.WithTx(ctx, func(ctx context.Context) error {
 		group.IncludesAllRepositories = includesAllRepositories
 		if err := lockRunnerGroup(ctx, group); err != nil {
+			return err
+		}
+		if err := ensureNativeRunnerGroup(ctx, group.ID); err != nil {
 			return err
 		}
 		if err := setRunnerAccess(ctx, group, repoIDs); err != nil {
@@ -191,6 +246,15 @@ func setRunnerGroupMembers(ctx context.Context, group *ActionRunnerGroup, addRun
 	}
 	if len(addRunnerIDs) == 0 {
 		return nil
+	}
+	// An enterprise runner must never become an unrestricted global runner by moving it.
+	managed := builder.Select("ref_id").From("enterprise_action").Where(builder.Eq{"kind": enterprise_model.ActionRunnerGroup})
+	linked, err := db.Exist[ActionRunner](ctx, builder.In("id", addRunnerIDs).And(builder.In("group_id", managed)))
+	if err != nil {
+		return err
+	}
+	if linked {
+		return util.ErrPermissionDenied
 	}
 	outOfScopeCount, err := db.GetEngine(ctx).In("id", addRunnerIDs).And(builder.Neq{"owner_id": group.OwnerID}.Or(builder.Neq{"repo_id": 0})).Count(new(ActionRunner))
 	if err != nil {
@@ -276,6 +340,9 @@ func CreateRunnerGroup(ctx context.Context, ownerID int64, name string) (*Action
 func DeleteRunnerGroup(ctx context.Context, group *ActionRunnerGroup) error {
 	return db.WithTx(ctx, func(ctx context.Context) error {
 		if err := lockRunnerGroup(ctx, group); err != nil {
+			return err
+		}
+		if err := ensureNativeRunnerGroup(ctx, group.ID); err != nil {
 			return err
 		}
 		hasRunners, err := db.Exist[ActionRunner](ctx, builder.Eq{"group_id": group.ID})

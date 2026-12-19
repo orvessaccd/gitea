@@ -155,6 +155,11 @@ func orgHome(ctx *context.Context, viewRepositories bool) {
 		return
 	}
 
+	for _, repo := range repos {
+		if repo.OwnerID == org.ID {
+			repo.Owner = org.AsUser()
+		}
+	}
 	ctx.Data["Repos"] = repos
 	ctx.Data["Total"] = count
 

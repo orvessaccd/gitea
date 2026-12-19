@@ -1,0 +1,117 @@
+<div class="item cloud-instance-row tw-break-anywhere">
+	<div class="flex-left-right">
+		<div class="flex-text-block tw-flex-wrap">
+			<span class="ui small basic {{.StateColor}} label">{{ctx.Locale.Tr (print "cloud_runner.instances.state." .State)}}</span>
+			<strong>{{if .InstanceID}}{{.InstanceID}}{{else}}{{ctx.Locale.Tr "cloud_runner.instances.record"}} #{{.ID}}{{end}}</strong>
+			<span class="ui small basic label">{{if .Extended}}{{ctx.Locale.Tr "cloud_runner.instances.on_demand"}}{{else}}{{ctx.Locale.Tr "cloud_runner.instances.spot"}}{{end}}</span>
+		</div>
+		<div class="flex-text-block tw-flex-wrap">
+			{{if .JobLink}}
+				<a class="flex-text-inline" href="{{.JobLink}}">{{svg "octicon-workflow" 14}} {{.RepoName}} · {{ctx.Locale.Tr "cloud_runner.instances.job"}} #{{.JobID}}</a>
+			{{else}}
+				<span>{{ctx.Locale.Tr "cloud_runner.instances.job"}} #{{.JobID}}</span>
+			{{end}}
+			{{if .Outcome}}<span class="ui small label">{{ctx.Locale.Tr (print "cloud_runner.instances.outcome." .Outcome)}}</span>{{end}}
+		</div>
+	</div>
+	<div class="flex-left-right tw-text-text-light">
+		<div class="flex-text-block tw-flex-wrap">
+			<span>{{.Account}} / {{.Pool}}</span>
+			<code>{{.Label}}</code>
+			{{if .BillingGroup}}<span>{{ctx.Locale.Tr "cloud_runner.instances.group"}} {{.BillingGroup}}</span>{{end}}
+			<span>{{if .Provider}}{{ctx.Locale.Tr (print "cloud_runner.config." .Provider)}} · {{end}}{{.Region}} · {{.InstanceType}}</span>
+		</div>
+		<span>{{ctx.Locale.Tr "admin.users.created"}} {{DateUtils.FullTime .Created}}</span>
+	</div>
+	<dl class="cloud-instance-metrics">
+		<div>
+			<dt>{{ctx.Locale.Tr "cloud_runner.instances.runtime"}}</dt>
+			<dd>{{.TaskSeconds}} {{ctx.Locale.Tr "cloud_runner.instances.seconds"}}</dd>
+			<dd class="tw-text-text-light">{{ctx.Locale.Tr "cloud_runner.instances.duration"}} {{.Duration}}</dd>
+		</div>
+		<div>
+			<dt>{{ctx.Locale.Tr "cloud_runner.instances.traffic"}}</dt>
+			{{if .Limit}}
+				<dd>{{or .Egress "—"}} / {{.Limit}}</dd>
+				<dd class="tw-text-text-light">{{ctx.Locale.Tr (print "cloud_runner.instances.report." .ReportState)}}</dd>
+			{{else}}
+				<dd>{{ctx.Locale.Tr "cloud_runner.instances.unmetered"}}</dd>
+			{{end}}
+		</div>
+		<div>
+			<dt>{{ctx.Locale.Tr "cloud_runner.instances.charge"}}</dt>
+			<dd>{{or .Charge.Total "—"}}</dd>
+			{{if .Charge.Total}}
+				<dd class="tw-text-text-light">{{ctx.Locale.Tr "cloud_runner.instances.compute"}} {{.Charge.Compute}}{{if .Limit}} · {{ctx.Locale.Tr "cloud_runner.instances.egress"}} {{.Charge.Egress}}{{end}}</dd>
+			{{end}}
+		</div>
+		<div>
+			<dt>{{ctx.Locale.Tr "cloud_runner.instances.cost"}}</dt>
+			<dd>{{or .Procurement.Total "—"}}</dd>
+			{{if .Procurement.Total}}
+				<dd class="tw-text-text-light">{{ctx.Locale.Tr "cloud_runner.instances.instance"}} {{.Procurement.Compute}} · {{if .Procurement.Egress}}{{ctx.Locale.Tr "cloud_runner.instances.egress"}} {{.Procurement.Egress}}{{else}}{{ctx.Locale.Tr "cloud_runner.config.egress_unset"}}{{end}}</dd>
+			{{end}}
+		</div>
+	</dl>
+	{{$limited := and .EgressLimited (ne .Reason "egress_limit")}}
+	{{$denied := and .EgressDenied (ne .Reason "egress_denied")}}
+	{{if or $limited $denied}}
+		<div class="flex-text-block tw-flex-wrap">
+			{{if $limited}}<span class="ui small orange basic label">{{ctx.Locale.Tr "cloud_runner.instances.reason.egress_limit"}}</span>{{end}}
+			{{if $denied}}<span class="ui small red basic label">{{ctx.Locale.Tr "cloud_runner.instances.reason.egress_denied"}}</span>{{end}}
+		</div>
+	{{end}}
+	<details class="cloud-instance-detail">
+		<summary>
+			{{ctx.Locale.Tr "cloud_runner.instances.details"}}
+			{{if ne .MonitorState "none"}}
+				<span class="tw-text-text-light"> · {{ctx.Locale.Tr "cloud_runner.instances.provider_egress"}} {{.ProviderEgress}} {{ctx.Locale.Tr (print "cloud_runner.instances.monitor." .MonitorState)}}</span>
+			{{end}}
+		</summary>
+		<dl class="cloud-instance-metrics">
+			<div>
+				<dt>{{ctx.Locale.Tr "cloud_runner.instances.job_rate"}}</dt>
+				<dd>{{if .Charge.HourlyRate}}{{.Charge.HourlyRate}} {{ctx.Locale.Tr "cloud_runner.instances.per_hour"}}{{else}}—{{end}}</dd>
+			</div>
+			<div>
+				<dt>{{ctx.Locale.Tr "cloud_runner.instances.egress_rate"}}</dt>
+				<dd>{{if and .Limit .Charge.GBRate}}{{.Charge.GBRate}} / GB{{else}}—{{end}}</dd>
+			</div>
+			<div>
+				<dt>{{ctx.Locale.Tr "cloud_runner.instances.purchase_rate"}}</dt>
+				<dd>{{if .Procurement.HourlyRate}}{{.Procurement.HourlyRate}} {{ctx.Locale.Tr "cloud_runner.instances.per_hour"}}{{else}}—{{end}}</dd>
+			</div>
+			<div>
+				<dt>{{ctx.Locale.Tr "cloud_runner.instances.purchase_egress"}}</dt>
+				<dd>{{if .Procurement.GBRate}}{{.Procurement.GBRate}} / GB{{else}}{{ctx.Locale.Tr "cloud_runner.instances.rate_missing"}}{{end}}</dd>
+			</div>
+		</dl>
+		<div class="flex-text-block tw-flex-wrap tw-text-text-light">
+			{{if .Released}}<span>{{ctx.Locale.Tr "cloud_runner.instances.state.released"}} {{DateUtils.FullTime .Released}}</span>{{end}}
+			{{if .ReportedAt}}<span>{{ctx.Locale.Tr "cloud_runner.instances.last_report"}} {{DateUtils.FullTime .ReportedAt}}</span>{{end}}
+			{{if .FinalAt}}<span>{{ctx.Locale.Tr "cloud_runner.instances.final_report"}} {{DateUtils.FullTime .FinalAt}}</span>{{end}}
+			{{if .MonitorAt}}<span>{{ctx.Locale.Tr "cloud_runner.instances.monitor_time"}} {{DateUtils.FullTime .MonitorAt}}</span>{{end}}
+		</div>
+		{{if eq .MonitorState "none"}}<p>{{ctx.Locale.Tr "cloud_runner.instances.monitor.none"}}</p>{{end}}
+		<p class="tw-text-text-light">{{ctx.Locale.Tr "cloud_runner.instances.monitor_hint"}}</p>
+	</details>
+	{{if .Reason}}
+		<div class="flex-text-block tw-flex-wrap">
+			<strong>{{ctx.Locale.Tr "cloud_runner.instances.reason"}}</strong>
+			<span{{if eq .Reason "egress_limit"}} class="ui small orange basic label"{{else if eq .Reason "egress_denied"}} class="ui small red basic label"{{end}}>{{ctx.Locale.Tr (print "cloud_runner.instances.reason." .Reason)}}</span>
+		</div>
+	{{end}}
+	{{if .LastError}}
+		<div class="flex-text-block tw-flex-wrap">
+			<span class="flex-text-inline tw-text-red" data-tooltip-content="{{.LastError}}">{{svg "octicon-alert"}} {{ctx.Locale.Tr .ErrorKey}}</span>
+			{{if and .NextTry (not .Released)}}<span>{{ctx.Locale.Tr "cloud_runner.instances.retry"}} {{DateUtils.FullTime .NextTry}}</span>{{end}}
+		</div>
+	{{end}}
+	{{if or .RunnerID .TaskID .Deadline}}
+		<div class="flex-text-block tw-flex-wrap tw-text-text-light">
+			{{if .RunnerID}}<span>Runner #{{.RunnerID}}</span>{{end}}
+			{{if .TaskID}}<span>{{ctx.Locale.Tr "cloud_runner.instances.task"}} #{{.TaskID}}</span>{{end}}
+			{{if and .Deadline (eq .State "running")}}<span>{{ctx.Locale.Tr "cloud_runner.instances.deadline"}} {{DateUtils.FullTime .Deadline}}</span>{{end}}
+		</div>
+	{{end}}
+</div>

@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"gitea.dev/models/db"
+	enterprise_model "gitea.dev/models/enterprise"
 	"gitea.dev/modules/log"
 	"gitea.dev/modules/timeutil"
 	"gitea.dev/modules/util"
@@ -160,8 +161,20 @@ func GetVariablesOfRun(ctx context.Context, run *ActionRun) (map[string]string, 
 		return nil, err
 	}
 
-	// Level precedence: Repo > Org / User > Global
-	for _, v := range append(globalVariables, append(ownerVariables, repoVariables...)...) {
+	// Level precedence: Repo > Org / User > Enterprise > Global
+	for _, v := range globalVariables {
+		variables[v.Name] = v.Data
+	}
+	if !run.IsForkPullRequest && !run.Repo.IsFork && !run.NeedApproval {
+		shared, err := enterprise_model.EffectiveActions(ctx, enterprise_model.ActionVariable, run.Repo.OwnerID, run.RepoID)
+		if err != nil {
+			return nil, err
+		}
+		for _, v := range shared {
+			variables[v.Name] = v.Data
+		}
+	}
+	for _, v := range append(ownerVariables, repoVariables...) {
 		variables[v.Name] = v.Data
 	}
 

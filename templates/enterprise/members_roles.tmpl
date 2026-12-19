@@ -1,0 +1,15 @@
+<div class="grouped fields" role="radiogroup" aria-label="{{ctx.Locale.Tr "enterprise.members.role"}}">
+	<label>{{ctx.Locale.Tr "enterprise.members.role"}}</label>
+	{{range .Roles}}
+		<div class="field">
+			<div class="ui radio checkbox">
+				<input type="radio" id="{{$.Prefix}}-{{.}}" name="role" value="{{.}}"{{if eq . "member"}} checked{{end}} required>
+				<label for="{{$.Prefix}}-{{.}}">
+					<strong>{{ctx.Locale.Tr (printf "enterprise.access.%s" .)}}</strong>
+					<span class="tw-text-text-light">{{ctx.Locale.Tr (printf "enterprise.people.role_%s" .)}}</span>
+				</label>
+			</div>
+		</div>
+	{{end}}
+	<p class="help">{{ctx.Locale.Tr "enterprise.people.role_scope"}}</p>
+</div>

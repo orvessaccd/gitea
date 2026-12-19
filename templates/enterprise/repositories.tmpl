@@ -1,0 +1,28 @@
+{{template "enterprise/layout_head" .}}
+<h4 class="ui header flex-text-block tw-flex-wrap">
+	{{ctx.Locale.Tr "enterprise.nav.repositories"}}
+	<span class="ui small label">{{.Total}}</span>
+	{{if .Language}}
+		<a class="ui basic small label tw-break-anywhere" href="{{QueryBuild (print .Link "?" .Page.GetParams) "language" "" "page" ""}}" data-tooltip-content="{{ctx.Locale.Tr "filter.clear"}}">
+			{{.Language}} {{svg "octicon-x" 12}}
+		</a>
+	{{end}}
+</h4>
+{{template "shared/repo/search" .}}
+<div class="divider"></div>
+{{if .Repos}}
+	{{template "shared/repo/list" .}}
+{{else}}
+	<div class="empty-placeholder">
+		{{svg "octicon-repo" 40}}
+		{{if or .Keyword .Language .Page.GetParams}}
+			<h3>{{ctx.Locale.Tr "search.no_results"}}</h3>
+			<a href="{{.Link}}">{{ctx.Locale.Tr "filter.clear"}}</a>
+		{{else}}
+			<h3>{{ctx.Locale.Tr "enterprise.portal.no_repos"}}</h3>
+			<a href="{{.Enterprise.Link}}/orgs">{{ctx.Locale.Tr "enterprise.nav.orgs"}}</a>
+		{{end}}
+	</div>
+{{end}}
+{{template "base/paginate" .}}
+{{template "enterprise/layout_footer" .}}

@@ -1,0 +1,100 @@
+.cloud-instance-stats,
+.cloud-instance-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.cloud-instance-stats > a {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-block);
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--color-secondary);
+  border-radius: var(--border-radius-medium);
+  background: var(--color-box-body);
+  overflow-wrap: anywhere;
+}
+
+.cloud-instance-stats > a:hover,
+.cloud-instance-stats > a:focus-visible {
+  text-decoration: none;
+  border-color: var(--color-primary);
+  background: var(--color-hover);
+}
+
+.cloud-instance-stats strong {
+  font-size: 1.5rem;
+}
+
+.ui.form.cloud-instance-filters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  align-items: end;
+}
+
+.ui.form.cloud-instance-filters .field {
+  min-width: 0;
+  margin: 0;
+}
+
+.ui.form.cloud-instance-filters select {
+  width: 100%;
+}
+
+.cloud-instance-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-block);
+}
+
+.cloud-instance-metrics {
+  margin: var(--gap-inline) 0;
+  padding: 0.75rem;
+  border-radius: var(--border-radius);
+  background: var(--color-box-header);
+}
+
+.cloud-instance-metrics dt {
+  color: var(--color-text-light);
+}
+
+.cloud-instance-metrics dd {
+  margin: var(--gap-inline) 0 0;
+}
+
+.cloud-instance-metrics dd:first-of-type {
+  font-weight: var(--font-weight-semibold);
+}
+
+.cloud-instance-detail > summary {
+  cursor: pointer;
+  color: var(--color-primary);
+  padding-block: var(--gap-inline);
+}
+
+.cloud-instance-detail[open] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-block);
+}
+
+.cloud-instance-detail p {
+  margin: var(--gap-inline) 0;
+}
+
+@media (max-width: 991.98px) {
+  .cloud-instance-stats,
+  .cloud-instance-metrics,
+  .ui.form.cloud-instance-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 479.98px) {
+  .ui.form.cloud-instance-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

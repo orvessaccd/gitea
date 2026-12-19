@@ -10,11 +10,13 @@ import (
 
 	audit_model "gitea.dev/models/audit"
 	"gitea.dev/models/db"
+	enterprise_model "gitea.dev/models/enterprise"
 	issues_model "gitea.dev/models/issues"
 	"gitea.dev/models/perm"
 	access_model "gitea.dev/models/perm/access"
 	repo_model "gitea.dev/models/repo"
 	user_model "gitea.dev/models/user"
+	"gitea.dev/modules/util"
 	"gitea.dev/services/audit"
 
 	"xorm.io/builder"
@@ -53,6 +55,9 @@ func AddOrUpdateCollaborator(ctx context.Context, repo *repo_model.Repository, u
 
 	added, updated := false, false
 	if err := db.WithTx(ctx, func(ctx context.Context) error {
+		if repo.Owner.IsOrganization() && !enterprise_model.AllowOrgCollaborator(ctx, repo.OwnerID, u.ID) {
+			return util.NewPermissionDeniedErrorf("enterprise does not allow external collaborators")
+		}
 		collaboration, has, err := db.Get[repo_model.Collaboration](ctx, builder.Eq{
 			"repo_id": repo.ID,
 			"user_id": u.ID,

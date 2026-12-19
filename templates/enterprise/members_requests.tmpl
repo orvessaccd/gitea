@@ -1,0 +1,48 @@
+{{if or .Keyword .SelectedFilter .Invitations}}
+	{{template "enterprise/members_search" .}}
+{{end}}
+<div class="ui attached segment">
+	<div class="flex-divided-list items-with-main">
+		{{range .Invitations}}
+			{{$user := index $.InviteUsers .UserID}}
+			{{$by := index $.InviteUsers .InvitedBy}}
+			<div class="item tw-items-center">
+				<div class="item-leading">
+					<a href="{{$user.HomeLink}}">{{ctx.AvatarUtils.Avatar $user 32}}</a>
+				</div>
+				<div class="item-main">
+					<div class="item-header">
+						<div class="item-title">
+							{{template "shared/user/name" $user}}
+							<span class="ui basic small label">{{ctx.Locale.Tr (printf "enterprise.access.%s" .Role)}}</span>
+							{{if .ApprovedBy}}
+								<span class="ui basic small label">{{ctx.Locale.Tr "enterprise.people.sent"}}</span>
+							{{else}}
+								<span class="ui basic orange small label">{{ctx.Locale.Tr "enterprise.members.pending"}}</span>
+							{{end}}
+						</div>
+						{{if or $.OwnsEnterprise (eq .Role "member")}}
+							<form class="form-fetch-action tw-flex tw-flex-wrap tw-gap-2" method="post" action="{{$.Enterprise.Link}}/members/invitations/{{.ID}}">
+								{{if .ApprovedBy}}
+									<button type="submit" name="decision" value="revoke" class="ui basic red tiny button" data-modal-confirm="{{ctx.Locale.Tr "enterprise.people.withdraw_prompt" $user.Name}}">{{ctx.Locale.Tr "enterprise.members.revoke"}}</button>
+								{{else}}
+									{{if not $.Enterprise.Suspended}}
+										<button type="submit" name="decision" value="approve" class="ui primary tiny button">{{ctx.Locale.Tr "enterprise.people.approve_send"}}</button>
+									{{end}}
+									<button type="submit" name="decision" value="reject" class="ui basic red tiny button" data-modal-confirm="{{ctx.Locale.Tr "enterprise.people.reject_prompt" $user.Name}}">{{ctx.Locale.Tr "enterprise.members.reject"}}</button>
+								{{end}}
+							</form>
+						{{end}}
+					</div>
+					<div class="item-body">
+						<span>{{if .ApprovedBy}}{{ctx.Locale.Tr "org.teams.invite.by" $by.DisplayName}}{{else}}{{ctx.Locale.Tr "enterprise.people.nominee_by" $by.DisplayName}}{{end}}</span>
+						<span>{{ctx.Locale.Tr "enterprise.members.expires" (DateUtils.TimeSince .ExpiresUnix)}}</span>
+					</div>
+				</div>
+			</div>
+		{{else}}
+			<div class="item">{{if or .Keyword .SelectedFilter}}{{ctx.Locale.Tr "search.no_results"}}{{else}}{{ctx.Locale.Tr "enterprise.members.empty"}}{{end}}</div>
+		{{end}}
+	</div>
+</div>
+{{template "base/paginate" .}}

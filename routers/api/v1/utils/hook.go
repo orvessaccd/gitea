@@ -12,7 +12,6 @@ import (
 	user_model "gitea.dev/models/user"
 	"gitea.dev/models/webhook"
 	"gitea.dev/modules/json"
-	"gitea.dev/modules/setting"
 	api "gitea.dev/modules/structs"
 	"gitea.dev/modules/util"
 	"gitea.dev/modules/validation"
@@ -149,7 +148,7 @@ func AddSystemHook(ctx *context.APIContext, form *api.CreateHookOption) {
 	hook, ok := addHook(ctx, form, 0, 0)
 	if ok {
 		audit.RecordScoped(ctx, nil, nil, audit.WebhookAdd, "webhook", hook.URL)
-		h, err := webhook_service.ToHook(setting.AppSubURL+"/-/admin", hook)
+		h, err := webhook_service.ToAdminHook(hook)
 		if err != nil {
 			ctx.APIErrorInternal(err)
 			return
@@ -333,7 +332,7 @@ func EditSystemHook(ctx *context.APIContext, form *api.EditHookOption, hookID in
 		ctx.APIErrorInternal(err)
 		return
 	}
-	h, err := webhook_service.ToHook(setting.AppURL+"/-/admin", updated)
+	h, err := webhook_service.ToAdminHook(updated)
 	if err != nil {
 		ctx.APIErrorInternal(err)
 		return

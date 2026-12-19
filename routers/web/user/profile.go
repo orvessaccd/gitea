@@ -245,6 +245,7 @@ func prepareUserProfileTabData(ctx *context.Context, profileDbRepo *repo_model.R
 		}
 	case "organizations":
 		orgs, count, err := db.FindAndCount[organization.Organization](ctx, organization.FindOrgOptions{
+			VisibleTo:         organization.OrgViewerCondition(ctx, ctx.Doer),
 			UserID:            ctx.ContextUser.ID,
 			IncludeVisibility: organization.DoerViewOtherVisibility(ctx.Doer, ctx.ContextUser),
 			ListOptions: db.ListOptions{
@@ -259,6 +260,10 @@ func prepareUserProfileTabData(ctx *context.Context, profileDbRepo *repo_model.R
 		cards := make([]*user_model.User, 0, len(orgs))
 		for _, org := range orgs {
 			cards = append(cards, org.AsUser())
+		}
+		if err := user_model.UserList(cards).LoadEnterpriseWebPaths(ctx); err != nil {
+			ctx.ServerErrorAuto(err)
+			return
 		}
 		ctx.Data["Cards"] = cards // user_cards needs User-only methods
 		total = count
@@ -289,6 +294,10 @@ func prepareUserProfileTabData(ctx *context.Context, profileDbRepo *repo_model.R
 		}
 
 		total = count
+	}
+	if err := ctx.LoadRepoWebPaths(repos); err != nil {
+		ctx.ServerErrorAuto(err)
+		return
 	}
 	ctx.Data["Repos"] = repos
 	ctx.Data["Total"] = total

@@ -12,6 +12,7 @@ import (
 
 	audit_model "gitea.dev/models/audit"
 	"gitea.dev/models/db"
+	enterprise_model "gitea.dev/models/enterprise"
 	"gitea.dev/models/organization"
 	packages_model "gitea.dev/models/packages"
 	repo_model "gitea.dev/models/repo"
@@ -147,6 +148,9 @@ func DeleteUser(ctx context.Context, u *user_model.User, purge bool) error {
 	if u.IsActive && user_model.IsLastAdminUser(ctx, u) {
 		return user_model.ErrDeleteLastAdminUser{UID: u.ID}
 	}
+	if err := enterprise_model.CheckAccountDeletion(ctx, u.ID); err != nil {
+		return err
+	}
 
 	if purge {
 		// Disable the user first
@@ -194,8 +198,9 @@ func DeleteUser(ctx context.Context, u *user_model.User, purge bool) error {
 					PageSize: repo_model.RepositoryListDefaultPageSize,
 					Page:     1,
 				},
-				UserID:            u.ID,
-				IncludeVisibility: structs.VisibleTypePrivate,
+				UserID:                u.ID,
+				IncludeVisibility:     structs.VisibleTypePrivate,
+				IncludeAllMemberships: true,
 			})
 			if err != nil {
 				return fmt.Errorf("unable to find org list for %s[%d]. Error: %w", u.Name, u.ID, err)
@@ -227,6 +232,12 @@ func DeleteUser(ctx context.Context, u *user_model.User, purge bool) error {
 	}
 
 	if err := db.WithTx(ctx, func(ctx context.Context) error {
+		if err := enterprise_model.LockAccount(ctx, u.ID); err != nil {
+			return err
+		}
+		if err := enterprise_model.CheckAccountDeletion(ctx, u.ID); err != nil {
+			return err
+		}
 		// Note: A user owns any repository or belongs to any organization
 		//	cannot perform delete operation. This causes a race with the purge above
 		//  however consistency requires that we ensure that this is the case

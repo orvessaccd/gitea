@@ -17,7 +17,7 @@ func MaintenanceModeHandler() func(h http.Handler) http.Handler {
 		"/assets/",
 		"/avatars/",
 
-		// admin: "/-/admin"
+		// admin: "/-/AdminTools"
 		// general-purpose URLs: "/-/fetch-redirect", "/-/markup", etc.
 		"/-/",
 

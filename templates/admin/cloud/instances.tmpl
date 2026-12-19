@@ -1,0 +1,102 @@
+{{$base := QueryBuild .Link "tab" "instances"}}
+{{with .CloudInstances}}
+	<div class="flex-left-right tw-mb-3">
+		<h4 class="ui header tw-m-0">{{ctx.Locale.Tr "cloud_runner.instances.overview"}}</h4>
+		<div class="flex-text-block tw-flex-wrap">
+			<a class="ui small basic button" href="{{QueryBuild $.Link "tab" "accounts"}}">{{svg "octicon-person"}} {{ctx.Locale.Tr "cloud_runner.instances.accounts"}}</a>
+			<a class="ui small basic button" href="{{QueryBuild $.Link "tab" "pools"}}">{{svg "octicon-gear"}} {{ctx.Locale.Tr "cloud_runner.instances.pools"}}</a>
+			<a class="ui small basic button" href="{{QueryBuild $.Link "tab" "pricing" "pool" .PricingPoolID}}">{{svg "octicon-meter"}} {{ctx.Locale.Tr "cloud_runner.instances.estimate"}}</a>
+		</div>
+	</div>
+	{{if or .Counts.all .Filtered}}
+		<nav class="cloud-instance-stats" aria-label="{{ctx.Locale.Tr "cloud_runner.instances.overview"}}">
+			<a class="muted" href="{{QueryBuild $base "state" "active"}}">
+				<span class="flex-text-inline">{{svg "octicon-server"}} {{ctx.Locale.Tr "cloud_runner.instances.state.active"}}</span>
+				<strong>{{.Counts.active}}</strong>
+			</a>
+			<a class="muted" href="{{QueryBuild $base "state" "running"}}">
+				<span class="flex-text-inline">{{svg "octicon-play"}} {{ctx.Locale.Tr "cloud_runner.instances.state.running"}}</span>
+				<strong>{{.Counts.running}}</strong>
+			</a>
+			<a class="muted" href="{{QueryBuild $base "state" "history"}}">
+				<span class="flex-text-inline">{{svg "octicon-history"}} {{ctx.Locale.Tr "cloud_runner.instances.state.history"}}</span>
+				<strong>{{.Counts.history}}</strong>
+			</a>
+			<a class="muted" href="{{QueryBuild $base "state" "failed"}}">
+				<span class="flex-text-inline">{{svg "octicon-alert"}} {{ctx.Locale.Tr "cloud_runner.instances.state.failed"}}</span>
+				<strong{{if .Counts.failed}} class="tw-text-red"{{end}}>{{.Counts.failed}}</strong>
+			</a>
+		</nav>
+		<p class="tw-text-text-light tw-mt-3">{{ctx.Locale.Tr "cloud_runner.instances.cost_hint"}}</p>
+		<h4 class="ui top attached header flex-text-block">
+			{{ctx.Locale.Tr "cloud_runner.instances.records"}}
+			<span class="ui small label">{{.Total}}</span>
+		</h4>
+		<form class="ui form attached segment ignore-dirty cloud-instance-filters" method="get" action="{{$.Link}}">
+			<input type="hidden" name="tab" value="instances">
+			<div class="field">
+				<label for="cloud-instance-state">{{ctx.Locale.Tr "cloud_runner.instances.status"}}</label>
+				<select id="cloud-instance-state" name="state">
+					<option value="">{{ctx.Locale.Tr "all"}}</option>
+					{{range .States}}
+						<option value="{{.}}"{{if eq . $.CloudInstances.State}} selected{{end}}>{{ctx.Locale.Tr (print "cloud_runner.instances.state." .)}}</option>
+					{{end}}
+				</select>
+			</div>
+			<div class="field">
+				<label for="cloud-instance-account">{{ctx.Locale.Tr "cloud_runner.instances.account"}}</label>
+				<select id="cloud-instance-account" name="account">
+					<option value="">{{ctx.Locale.Tr "all"}}</option>
+					{{range .Accounts}}<option value="{{.ID}}"{{if eq .ID $.CloudInstances.Filter.AccountID}} selected{{end}}>{{.Name}}</option>{{end}}
+				</select>
+			</div>
+			<div class="field">
+				<label for="cloud-instance-pool">{{ctx.Locale.Tr "cloud_runner.instances.pool"}}</label>
+				<select id="cloud-instance-pool" name="pool">
+					<option value="">{{ctx.Locale.Tr "all"}}</option>
+					{{range .Pools}}<option value="{{.ID}}"{{if eq .ID $.CloudInstances.Filter.PoolID}} selected{{end}}>{{.Name}}</option>{{end}}
+				</select>
+			</div>
+			<div class="field">
+				<label for="cloud-instance-id">{{ctx.Locale.Tr "cloud_runner.instances.instance_id"}}</label>
+				<input type="text" id="cloud-instance-id" name="instance_id" maxlength="255" value="{{.Filter.InstanceID}}">
+			</div>
+			<div class="field">
+				<label for="cloud-instance-job">{{ctx.Locale.Tr "cloud_runner.instances.job_id"}}</label>
+				<input type="number" id="cloud-instance-job" name="job_id" min="1"{{if .Filter.JobID}} value="{{.Filter.JobID}}"{{end}}>
+			</div>
+			<div class="flex-text-block tw-flex-wrap">
+				<button type="submit" class="ui small button">{{svg "octicon-filter"}} {{ctx.Locale.Tr "cloud_runner.instances.filter"}}</button>
+				{{if or .Filtered (gt .Filter.Page 1)}}<a href="{{$base}}">{{ctx.Locale.Tr "filter.clear"}}</a>{{end}}
+			</div>
+		</form>
+		<div class="ui bottom attached segment">
+			{{if .Rows}}
+				<div class="flex-divided-list">
+					{{range .Rows}}{{template "admin/cloud/instance_row" .}}{{end}}
+				</div>
+			{{else}}
+				<div class="empty-placeholder">
+					{{svg "octicon-search" 32}}
+					<p>{{ctx.Locale.Tr "no_results_found"}}</p>
+					<a href="{{$base}}">{{ctx.Locale.Tr "filter.clear"}}</a>
+				</div>
+			{{end}}
+		</div>
+		{{template "base/paginate" $}}
+	{{else}}
+		<div class="ui segment">
+			<div class="empty-placeholder">
+				{{svg "octicon-server" 40}}
+				<h3>{{ctx.Locale.Tr "cloud_runner.instances.empty"}}</h3>
+				{{if not .Accounts}}
+					<p>{{ctx.Locale.Tr "cloud_runner.instances.empty_accounts"}}</p>
+				{{else if not .Pools}}
+					<p>{{ctx.Locale.Tr "cloud_runner.instances.empty_pools"}}</p>
+				{{else}}
+					<p>{{ctx.Locale.Tr "cloud_runner.instances.empty_jobs"}}</p>
+				{{end}}
+			</div>
+		</div>
+	{{end}}
+{{end}}

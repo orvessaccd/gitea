@@ -6,6 +6,7 @@
 			<div class="flex-text-block">
 				{{template "repo/icon" .}}
 				<div class="flex-text-block tw-flex-wrap tw-text-18">
+					{{with $.OwnerEnterprise}}<a class="muted tw-font-normal" href="{{.Link}}">{{.Name}}</a>/{{end}}
 					<a class="muted tw-font-normal" href="{{.Owner.HomeLink}}">{{.Owner.Name}}</a>/<a class="muted" href="{{$.RepoLink}}">{{.Name}}</a>
 					{{if $.IsSigned}}{{/* actually the switch also works for anonymous users, GitHub only shows it for sign-in users */}}
 						<div class="ui custom dropdown" data-global-init="initRepoSwitcher" data-current-full-name="{{.FullName}}" data-tooltip-content="{{ctx.Locale.Tr "repo.switch_repository"}}"
@@ -29,7 +30,10 @@
 						<span class="ui basic label not-mobile">{{ctx.Locale.Tr "repo.desc.private"}}</span>
 						<div class="repo-icon only-mobile" data-tooltip-content="{{ctx.Locale.Tr "repo.desc.private"}}">{{svg "octicon-lock" 18}}</div>
 					{{else}}
-						{{if .Owner.Visibility.IsPrivate}}
+						{{if .Owner.Visibility.IsInternal}}
+							<span class="ui basic label not-mobile">{{ctx.Locale.Tr "org.settings.visibility.internal_shortname"}}</span>
+							<div class="repo-icon only-mobile" data-tooltip-content="{{ctx.Locale.Tr "org.settings.visibility.internal_shortname"}}">{{svg "octicon-shield-lock" 18}}</div>
+						{{else if .Owner.Visibility.IsPrivate}}
 							<span class="ui basic label not-mobile">{{ctx.Locale.Tr "repo.desc.internal"}}</span>
 							<div class="repo-icon only-mobile" data-tooltip-content="{{ctx.Locale.Tr "repo.desc.internal"}}">{{svg "octicon-shield-lock" 18}}</div>
 						{{end}}

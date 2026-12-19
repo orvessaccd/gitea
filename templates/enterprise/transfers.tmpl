@@ -1,0 +1,21 @@
+{{if .TransferView.Org}}
+	{{template "org/settings/layout_head" dict "pageClass" "organization settings enterprise-transfer"}}
+	<div class="org-setting-content">
+		{{template "enterprise/transfer_content" .}}
+	</div>
+	{{template "org/settings/layout_footer" .}}
+{{else if .TransferView.Enterprise}}
+	{{template "enterprise/layout_head" .}}
+	{{template "enterprise/transfer_content" .}}
+	{{template "enterprise/layout_footer" .}}
+{{else}}
+	{{template "base/head" .}}
+	<div role="main" aria-label="{{.Title}}" class="page-content enterprise">
+		{{template "enterprise/portal_menu" .}}
+		<div class="ui container medium-width">
+			{{template "base/alert" .}}
+			{{template "enterprise/transfer_content" .}}
+		</div>
+	</div>
+	{{template "base/footer" .}}
+{{end}}

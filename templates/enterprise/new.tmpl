@@ -1,0 +1,23 @@
+{{template "base/head" .}}
+<div role="main" aria-label="{{.Title}}" class="page-content enterprise">
+	{{template "enterprise/portal_menu" .}}
+	<div class="ui container medium-width">
+		{{template "base/alert" .}}
+		<h3 class="ui top attached header flex-left-right tw-flex-wrap tw-gap-2">
+			{{ctx.Locale.Tr "enterprise.portal.new"}}
+			{{if not .FromEnterpriseAdmin}}<a class="muted flex-text-inline tw-text-14" href="{{EnterpriseRoot}}">{{svg "octicon-arrow-left"}} {{ctx.Locale.Tr "enterprise.portal.directory"}}</a>{{end}}
+		</h3>
+		<div class="ui attached segment">
+			<p class="tw-text-text-light">{{ctx.Locale.Tr "enterprise.create.owner_hint"}}</p>
+			<form class="ui form form-fetch-action" action="{{.Link}}" method="post">
+				{{if .FromEnterpriseAdmin}}<input type="hidden" name="from" value="admin">{{end}}
+				{{template "enterprise/profile_fields" .Profile}}
+				<div class="flex-text-block tw-flex-wrap">
+					<button class="ui primary button" type="submit">{{ctx.Locale.Tr "enterprise.portal.create"}}</button>
+					<a class="ui button" href="{{if .FromEnterpriseAdmin}}{{AppSubUrl}}/-/AdminTools/enterprises{{else}}{{EnterpriseRoot}}{{end}}">{{ctx.Locale.Tr "cancel"}}</a>
+				</div>
+			</form>
+		</div>
+	</div>
+</div>
+{{template "base/footer" .}}

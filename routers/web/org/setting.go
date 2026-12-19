@@ -7,9 +7,9 @@ package org
 import (
 	"errors"
 	"net/http"
-	"net/url"
 
 	"gitea.dev/models/db"
+	enterprise_model "gitea.dev/models/enterprise"
 	packages_model "gitea.dev/models/packages"
 	repo_model "gitea.dev/models/repo"
 	user_model "gitea.dev/models/user"
@@ -46,6 +46,12 @@ func Settings(ctx *context.Context) {
 	ctx.Data["PageIsOrgSettings"] = true
 	ctx.Data["PageIsSettingsOptions"] = true
 	ctx.Data["CurrentVisibility"] = ctx.Org.Organization.Visibility
+	_, err := enterprise_model.GetByOrgID(ctx, ctx.Org.Organization.ID)
+	if err != nil && !errors.Is(err, util.ErrNotExist) {
+		ctx.ServerErrorAuto(err)
+		return
+	}
+	ctx.Data["CanUseInternalVisibility"] = err == nil
 	ctx.Data["RepoAdminChangeTeamAccess"] = ctx.Org.Organization.RepoAdminChangeTeamAccess
 	ctx.Data["ContextUser"] = ctx.ContextUser
 
@@ -229,31 +235,38 @@ func SettingsRenamePost(ctx *context.Context) {
 	}
 
 	ctx.Flash.Success(ctx.Tr("org.settings.rename_success", oldOrgName, newOrgName))
-	ctx.JSONRedirect(setting.AppSubURL + "/org/" + url.PathEscape(newOrgName) + "/settings")
+	ctx.JSONRedirect(ctx.Org.Organization.OrganisationLink() + "/settings")
 }
 
 // SettingsChangeVisibilityPost response for change organization visibility
 func SettingsChangeVisibilityPost(ctx *context.Context) {
 	visibilityStr := ctx.FormString("visibility")
-	visibility, ok := structs.VisibilityModes[structs.VisibilityString(visibilityStr)]
+	visibility, ok := structs.OrgVisibilityMode(structs.VisibilityString(visibilityStr))
 	if !ok {
 		ctx.Flash.Error(ctx.Tr("invalid_data", visibilityStr))
-		ctx.JSONRedirect(setting.AppSubURL + "/org/" + url.PathEscape(ctx.Org.Organization.Name) + "/settings")
+		ctx.JSONRedirect(ctx.Org.OrgLink + "/settings")
 		return
 	}
 
 	if ctx.Org.Organization.Visibility == visibility {
 		ctx.Flash.Info(ctx.Tr("nothing_has_been_changed"))
-		ctx.JSONRedirect(setting.AppSubURL + "/org/" + url.PathEscape(ctx.Org.Organization.Name) + "/settings")
+		ctx.JSONRedirect(ctx.Org.OrgLink + "/settings")
 		return
 	}
 
 	if err := org_service.ChangeOrganizationVisibility(ctx, ctx.Org.Organization, visibility); err != nil {
+		if errors.Is(err, util.ErrInvalidArgument) {
+			ctx.JSONError(ctx.Tr("invalid_data", visibilityStr))
+			return
+		}
 		log.Error("ChangeOrganizationVisibility: %v", err)
 		ctx.JSONError(ctx.Tr("error.occurred"))
 		return
 	}
 
 	ctx.Flash.Success(ctx.Tr("org.settings.change_visibility_success", ctx.Org.Organization.Name))
-	ctx.JSONRedirect(setting.AppSubURL + "/org/" + url.PathEscape(ctx.Org.Organization.Name) + "/settings")
+	if err := (user_model.UserList{ctx.Org.Organization.AsUser()}).LoadEnterpriseWebPaths(ctx); err != nil {
+		log.Error("Failed to refresh organization links: %v", err)
+	}
+	ctx.JSONRedirect(ctx.Org.Organization.OrganisationLink() + "/settings")
 }

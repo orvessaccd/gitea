@@ -4,6 +4,9 @@
 package repo
 
 import (
+	"errors"
+	"fmt"
+	"math"
 	"net/http"
 	"time"
 
@@ -11,106 +14,146 @@ import (
 	git_model "gitea.dev/models/git"
 	"gitea.dev/models/unit"
 	"gitea.dev/modules/templates"
+	"gitea.dev/modules/util"
 	"gitea.dev/services/context"
+	repo_service "gitea.dev/services/repository"
 )
 
-const (
-	tplActivity templates.TplName = "repo/activity"
-)
+const tplActivity templates.TplName = "repo/activity"
 
-// Activity render the page to show repository latest changes
+func activityAccess(ctx *context.Context) activities_model.PulseAccess {
+	return activities_model.PulseAccess{
+		Releases: ctx.Repo.Permission.CanRead(unit.TypeReleases),
+		Issues:   ctx.Repo.Permission.CanRead(unit.TypeIssues),
+		Pulls:    ctx.Repo.Permission.CanRead(unit.TypePullRequests),
+		Code:     ctx.Repo.Permission.CanRead(unit.TypeCode),
+	}
+}
+
+func activityBranchExists(ctx *context.Context) bool {
+	repo := ctx.Repo.Repository
+	exists, err := git_model.IsBranchExist(ctx, repo.ID, repo.DefaultBranch)
+	if err != nil {
+		ctx.ServerErrorAuto(err)
+		return false
+	}
+	if !exists {
+		ctx.Data["NotFoundPrompt"] = ctx.Tr("repo.branch.default_branch_not_exist", repo.DefaultBranch)
+		ctx.NotFound()
+	}
+	return exists
+}
+
+// Activity renders only the navigation and loading placeholders.
 func Activity(ctx *context.Context) {
 	ctx.Data["Title"] = ctx.Tr("repo.activity")
 	ctx.Data["PageIsActivity"] = true
-
 	ctx.Data["PageIsPulse"] = true
-
-	timeUntil := time.Now()
-	period, timeFrom := "weekly", timeUntil.Add(-time.Hour*168)
-	switch ctx.PathParam("period") {
-	case "daily":
-		period, timeFrom = "daily", timeUntil.Add(-time.Hour*24)
-	case "halfweekly":
-		period, timeFrom = "halfweekly", timeUntil.Add(-time.Hour*72)
-	case "weekly":
-		period, timeFrom = "weekly", timeUntil.Add(-time.Hour*168)
-	case "monthly":
-		period, timeFrom = "monthly", timeUntil.AddDate(0, -1, 0)
-	case "quarterly":
-		period, timeFrom = "quarterly", timeUntil.AddDate(0, -3, 0)
-	case "semiyearly":
-		period, timeFrom = "semiyearly", timeUntil.AddDate(0, -6, 0)
-	case "yearly":
-		period, timeFrom = "yearly", timeUntil.AddDate(-1, 0, 0)
+	now := time.Now()
+	period := ctx.PathParam("period")
+	from := repo_service.PulseStart(period, now)
+	if from.IsZero() {
+		period = "weekly"
+		from = repo_service.PulseStart(period, now)
 	}
-	ctx.Data["DateFrom"] = timeFrom
-	ctx.Data["DateUntil"] = timeUntil
+	ctx.Data["DateFrom"] = from
+	ctx.Data["DateUntil"] = now
 	ctx.Data["Period"] = period
 	ctx.Data["PeriodText"] = ctx.Tr("repo.activity.period." + period)
-
-	canReadCode := ctx.Repo.Permission.CanRead(unit.TypeCode)
-	if canReadCode {
-		// GetActivityStats needs to read the default branch to get some information
-		branchExist, _ := git_model.IsBranchExist(ctx, ctx.Repo.Repository.ID, ctx.Repo.Repository.DefaultBranch)
-		if !branchExist {
-			ctx.Data["NotFoundPrompt"] = ctx.Tr("repo.branch.default_branch_not_exist", ctx.Repo.Repository.DefaultBranch)
-			ctx.NotFound()
-			return
-		}
-	}
-
-	// TODO: refactor these arguments to a struct
-	activity, err := activities_model.GetActivityStats(ctx, ctx.Repo.Repository, timeFrom,
-		ctx.Repo.Permission.CanRead(unit.TypeReleases),
-		ctx.Repo.Permission.CanRead(unit.TypeIssues),
-		ctx.Repo.Permission.CanRead(unit.TypePullRequests),
-		canReadCode,
-	)
-	if err != nil {
-		ctx.ServerErrorAuto(err)
+	if ctx.Repo.Permission.CanRead(unit.TypeCode) && !activityBranchExists(ctx) {
 		return
 	}
-
-	ctx.Data["Activity"] = activity
-	if canReadCode {
-		if ctx.PageData["repoActivityTopAuthors"], err = activities_model.RankActivityAuthors(ctx, activity.Code.AuthorsInAllBranches, 10); err != nil {
-			ctx.ServerErrorAuto(err)
-			return
-		}
-	}
-
 	ctx.HTML(http.StatusOK, tplActivity)
 }
 
-// ActivityAuthors renders JSON with top commit authors for given time period over all branches
+func ActivityData(ctx *context.Context) {
+	servePulse(ctx, ctx.PathParam("section"), false)
+}
+
+// ActivityAuthors keeps the existing JSON array response and shares the Pulse Git scan.
 func ActivityAuthors(ctx *context.Context) {
-	timeUntil := time.Now()
-	var timeFrom time.Time
+	servePulse(ctx, "code", true)
+}
 
-	switch ctx.PathParam("period") {
-	case "daily":
-		timeFrom = timeUntil.Add(-time.Hour * 24)
-	case "halfweekly":
-		timeFrom = timeUntil.Add(-time.Hour * 72)
-	case "weekly":
-		timeFrom = timeUntil.Add(-time.Hour * 168)
-	case "monthly":
-		timeFrom = timeUntil.AddDate(0, -1, 0)
-	case "quarterly":
-		timeFrom = timeUntil.AddDate(0, -3, 0)
-	case "semiyearly":
-		timeFrom = timeUntil.AddDate(0, -6, 0)
-	case "yearly":
-		timeFrom = timeUntil.AddDate(-1, 0, 0)
-	default:
-		timeFrom = timeUntil.Add(-time.Hour * 168)
-	}
-
-	authors, err := activities_model.GetActivityStatsTopAuthors(ctx, ctx.Repo.Repository, timeFrom, 10)
-	if err != nil {
-		ctx.ServerErrorAuto(err)
+func servePulse(ctx *context.Context, section string, authorsOnly bool) {
+	ctx.Resp.Header().Set("Cache-Control", "private, no-store")
+	access := activityAccess(ctx)
+	if !access.CanRead(section) {
+		ctx.JSONErrorNotFound()
 		return
 	}
+	if section == "code" && !activityBranchExists(ctx) {
+		return
+	}
+	period := ctx.PathParam("period")
+	if repo_service.PulseStart(period, time.Now()).IsZero() {
+		if !authorsOnly {
+			ctx.JSONErrorNotFound()
+			return
+		}
+		period = "weekly"
+	}
+	p := repo_service.PulseRequest{Period: period, Section: section, Access: access, AuthorsOnly: authorsOnly}
+	if section != "summary" && section != "code" {
+		p.Limit = 20
+		if ctx.FormString("limit") != "" {
+			p.Limit = ctx.FormInt("limit")
+		}
+		p.Page = 1
+		if ctx.FormString("page") != "" {
+			p.Page = ctx.FormInt("page")
+		}
+		if p.Limit < 1 || p.Limit > 50 || p.Page < 1 || p.Page > math.MaxInt/p.Limit {
+			ctx.JSONError("Invalid activity page or limit")
+			return
+		}
+	}
 
-	ctx.JSON(http.StatusOK, authors)
+	result, err := repo_service.GetPulse(ctx, ctx.Cache, ctx.Repo.Repository, p)
+	if ctx.Err() != nil {
+		// A period change aborts the old HTTP request, not the shared generator.
+		return
+	}
+	if errors.Is(err, repo_service.ErrAwaitGeneration) {
+		ctx.Resp.Header().Set("Retry-After", "1")
+		ctx.Status(http.StatusAccepted)
+		return
+	}
+	if err != nil {
+		ctx.JSONErrorAuto(err)
+		return
+	}
+	if section == "code" && result.Generated {
+		allowed, err := ctx.CanStillReadActivityCode()
+		if ctx.Err() != nil {
+			return
+		}
+		if err != nil {
+			ctx.JSONErrorAuto(err)
+			return
+		}
+		if !allowed {
+			ctx.JSONErrorNotFound()
+			return
+		}
+	}
+	if authorsOnly {
+		ctx.JSON(http.StatusOK, result.Authors)
+		return
+	}
+	if result.PulsePage != nil {
+		ctx.SetTotalCountHeader(result.Total)
+		for i := range result.Items {
+			item := &result.Items[i]
+			switch {
+			case section == "releases":
+				item.URL = ctx.Repo.RepoLink + "/src/" + util.PathEscapeSegments(item.Tag)
+			case item.IsPull:
+				item.URL = fmt.Sprintf("%s/pulls/%d", ctx.Repo.RepoLink, item.Index)
+			default:
+				item.URL = fmt.Sprintf("%s/issues/%d", ctx.Repo.RepoLink, item.Index)
+			}
+		}
+	}
+	ctx.JSON(http.StatusOK, result)
 }

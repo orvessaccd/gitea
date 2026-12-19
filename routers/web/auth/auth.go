@@ -196,7 +196,7 @@ func consumeAuthRedirectLink(ctx *context.Context) string {
 func redirectAfterAuth(ctx *context.Context) {
 	if setting.Config().Instance.MaintenanceMode.Value(ctx).IsActive() {
 		// in maintenance mode, redirect to admin dashboard, it is the only accessible page
-		ctx.Redirect(setting.AppSubURL + "/-/admin")
+		ctx.Redirect(setting.AppSubURL + "/-/AdminTools")
 		return
 	}
 	ctx.RedirectToCurrentSite(consumeAuthRedirectLink(ctx))
@@ -347,7 +347,7 @@ func SignInPost(ctx *context.Context) {
 }
 
 func handleTwoFactorRequired(ctx *context.Context, u *user_model.User, remember bool, extra map[string]any) {
-	updates := map[string]any{"twofaUid": u.ID, "twofaRemember": remember}
+	updates := map[string]any{"twofaUid": u.ID, "twofaRemember": remember, session.KeyPendingSignInSourceID: int64(0)}
 	maps.Copy(updates, extra)
 	if err := regenerateSession(ctx, updates); err != nil {
 		ctx.ServerErrorAuto(err)
@@ -365,16 +365,26 @@ func handleTwoFactorRequired(ctx *context.Context, u *user_model.User, remember 
 	ctx.Redirect(setting.AppSubURL + "/user/two_factor")
 }
 
+type signInProof struct {
+	sourceID     int64
+	secondFactor bool
+}
+
+func verifiedSecondFactor(ctx *context.Context) signInProof {
+	sourceID, _ := ctx.Session.Get(session.KeyPendingSignInSourceID).(int64)
+	return signInProof{sourceID: sourceID, secondFactor: true}
+}
+
 // This handles the final part of the sign-in process of the user.
-func handleSignIn(ctx *context.Context, u *user_model.User, remember bool) {
-	handleSignInFull(ctx, u, remember)
+func handleSignIn(ctx *context.Context, u *user_model.User, remember bool, proof ...signInProof) {
+	handleSignInFull(ctx, u, remember, proof...)
 	if ctx.Written() {
 		return
 	}
 	redirectAfterAuth(ctx)
 }
 
-func handleSignInFull(ctx *context.Context, u *user_model.User, remember bool) {
+func handleSignInFull(ctx *context.Context, u *user_model.User, remember bool, proof ...signInProof) {
 	if remember {
 		if err := auth.DeleteExpiredAuthTokens(ctx); err != nil {
 			log.Error("Failed to delete expired auth tokens: %v", err)
@@ -395,9 +405,13 @@ func handleSignInFull(ctx *context.Context, u *user_model.User, remember bool) {
 	}
 
 	auth_service.ClearSessionKeysForSignIn(ctx.Session)
+	login := util.OptionalArg(proof)
 	if err := regenerateSession(ctx, map[string]any{
 		session.KeyUID:                  u.ID,
 		session.KeyUserHasTwoFactorAuth: userHasTwoFactorAuth,
+		session.KeySignInSourceID:       login.sourceID,
+		session.KeySecondFactorVerified: login.secondFactor,
+		session.KeySignInUnix:           int64(timeutil.TimeStampNow()),
 	}); err != nil {
 		ctx.ServerErrorAuto(err)
 		return
@@ -479,7 +493,7 @@ func SignOut(ctx *context.Context) {
 	}
 	if exitedImpersonated {
 		audit.RecordAs(ctx, impersonator, audit_model.UserImpersonationExit, ctx.Doer)
-		ctx.Redirect(setting.AppSubURL + "/-/admin")
+		ctx.Redirect(setting.AppSubURL + "/-/AdminTools")
 		return
 	}
 
@@ -966,6 +980,13 @@ func ActivateEmail(ctx *context.Context) {
 func regenerateSession(ctx *context.Context, updates map[string]any) error {
 	sess := ctx.Session
 	sess.Regenerate(ctx.Resp, ctx.Req)
+	// Account activation and remember-me do not prove a fresh interactive sign-in.
+	if _, login := updates[session.KeyUID]; login {
+		_ = sess.Delete(session.KeySignInSourceID)
+		_ = sess.Delete(session.KeySignInUnix)
+		_ = sess.Delete(session.KeySecondFactorVerified)
+		_ = sess.Delete(session.KeyPendingSignInSourceID)
+	}
 	sessID := sess.ID()
 	for k, v := range updates {
 		if err := sess.Set(k, v); err != nil {

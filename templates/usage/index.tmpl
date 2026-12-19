@@ -1,0 +1,17 @@
+{{if .Scope.Site}}
+	{{template "admin/layout_head" (dict "pageClass" "admin quotas")}}
+	<div class="admin-setting-content">{{template "usage/content" .}}</div>
+	{{template "admin/layout_footer" .}}
+{{else if .Scope.EnterprisePage}}
+	{{template "enterprise/layout_head" .}}
+	{{template "usage/content" .}}
+	{{template "enterprise/layout_footer" .}}
+{{else if eq .Scope.Area "organization"}}
+	{{template "org/settings/layout_head" (dict "pageClass" "organization settings")}}
+	<div class="org-setting-content">{{template "usage/content" .}}</div>
+	{{template "org/settings/layout_footer" .}}
+{{else}}
+	{{template "user/settings/layout_head" (dict "pageClass" "user settings")}}
+	<div class="user-setting-content">{{template "usage/content" .}}</div>
+	{{template "user/settings/layout_footer" .}}
+{{end}}

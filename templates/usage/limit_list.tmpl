@@ -1,0 +1,62 @@
+<div class="ui attached segment usage-limits">
+	<div class="usage-limit-row usage-limit-head" aria-hidden="true">
+		<span>{{ctx.Locale.Tr "usage.resource"}}</span>
+		<span>{{ctx.Locale.Tr "usage.policy.effective"}}</span>
+		<span>{{ctx.Locale.Tr "usage.policy.source"}}</span>
+		<span class="tw-text-right">{{ctx.Locale.Tr "usage.policy.policy_action"}}</span>
+	</div>
+	{{range .Policies}}
+		{{$editable := ne .Resource "cache_bytes"}}
+		<div class="usage-limit-row" id="limit-{{.Resource}}">
+			<div class="usage-limit-name">
+				<span class="usage-limit-icon">
+					{{if eq .Resource "cny_micros"}}{{svg "octicon-meter" 17}}
+					{{else if eq .Resource "runner_seconds"}}{{svg "octicon-stopwatch" 17}}
+					{{else if eq .Resource "runner_egress_bytes"}}{{svg "octicon-cloud" 17}}
+					{{else if eq .Resource "upload_bytes"}}{{svg "octicon-upload" 17}}
+					{{else if eq .Resource "download_bytes"}}{{svg "octicon-download" 17}}
+					{{else if eq .Group "monthly"}}{{svg "octicon-clock" 17}}
+					{{else if eq .Group "storage"}}{{svg "octicon-database" 17}}
+					{{else if eq .Resource "repositories"}}{{svg "octicon-repo" 17}}
+					{{else if eq .Resource "seats"}}{{svg "octicon-people" 17}}
+					{{else if eq .Resource "organizations"}}{{svg "octicon-organization" 17}}
+					{{else if eq .Resource "enterprises"}}{{svg "octicon-briefcase" 17}}
+					{{else}}{{svg "octicon-stack" 17}}{{end}}
+				</span>
+				<div class="tw-min-w-0 tw-break-anywhere">
+					<strong>{{.Label}}</strong>
+					{{if .Monthly}}<div class="text small muted">{{ctx.Locale.Tr "usage.policy.monthly"}}</div>{{end}}
+					{{if not $editable}}<div class="text small muted">{{ctx.Locale.Tr "usage.cache_unknown"}}</div>{{end}}
+				</div>
+			</div>
+			<div class="usage-limit-value">
+				{{if $editable}}
+					<span class="{{if eq .Mode "disabled"}}tw-text-red{{else if eq .Mode "unlimited"}}tw-text-text-light{{else}}tw-font-semibold{{end}}">{{.Value}}</span>
+					{{if or (eq .Mode "hard") (eq .Mode "soft") (eq .Mode "notify")}}
+						<span class="text small muted">{{ctx.Locale.Tr (print "usage.mode." .Mode)}}</span>
+					{{end}}
+					{{if .Share}}<div class="text small muted">{{ctx.Locale.Tr "usage.share"}} {{.Share}}</div>{{end}}
+					{{if .Pool}}<div class="text small muted">{{ctx.Locale.Tr "usage.policy.pool"}} {{.Pool}}</div>{{end}}
+					{{template "usage/item_limits" .}}
+				{{else}}{{ctx.Locale.Tr "usage.unmeasured"}}{{end}}
+			</div>
+			<div class="usage-limit-source">
+				{{if $editable}}
+					<span class="only-mobile">{{ctx.Locale.Tr "usage.policy.source"}} · </span>{{.Source}}
+					{{if .Adjusted}}<div class="text small muted">{{ctx.Locale.Tr "usage.policy.adjusted"}}</div>{{end}}
+				{{else}}<span class="not-mobile">—</span>{{end}}
+			</div>
+			<div class="usage-limit-action">
+				{{if $editable}}
+					{{$title := ctx.Locale.Tr (Iif .Custom "usage.policy.edit_resource" "usage.policy.set_resource") .Label}}
+					<button type="button" class="ui small basic button show-modal" data-modal="#usage-edit-rule"
+						data-modal-resource="{{.Resource}}" data-modal-usage-rule-info="{{JsonUtils.EncodeToString .Editor}}"
+						data-modal-usage-rule-heading="{{$title}}" aria-label="{{$title}}">
+						{{svg (Iif .Custom "octicon-pencil" "octicon-plus") 14}}
+						{{ctx.Locale.Tr (Iif .Custom "usage.policy.edit" "usage.policy.select")}}
+					</button>
+				{{end}}
+			</div>
+		</div>
+	{{end}}
+</div>

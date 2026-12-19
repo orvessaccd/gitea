@@ -8,7 +8,9 @@ import (
 	"fmt"
 
 	"gitea.dev/models/db"
+	enterprise_model "gitea.dev/models/enterprise"
 	repo_model "gitea.dev/models/repo"
+	api "gitea.dev/modules/structs"
 	"gitea.dev/modules/timeutil"
 	"gitea.dev/modules/util"
 
@@ -76,6 +78,46 @@ func scopedWorkflowSourceOwnedCond() builder.Cond {
 // the owner's own sources plus instance-level (owner_id=0) sources.
 func GetEffectiveScopedWorkflowSources(ctx context.Context, repoOwnerID int64) ([]*ActionScopedWorkflowSource, error) {
 	return db.Find[ActionScopedWorkflowSource](ctx, FindScopedWorkflowSourceOpts{OwnerIDs: []int64{0, repoOwnerID}})
+}
+
+// ScopedWorkflowSourcesForRepo includes grants targeting this repository. A shared source's contents
+// and name are visible to consumers, so stop sharing if it is transferred or no longer public.
+func ScopedWorkflowSourcesForRepo(ctx context.Context, repo *repo_model.Repository) ([]*ActionScopedWorkflowSource, error) {
+	sources, err := GetEffectiveScopedWorkflowSources(ctx, repo.OwnerID)
+	if err != nil || repo.IsFork {
+		return sources, err
+	}
+	grants, err := enterprise_model.EffectiveActions(ctx, enterprise_model.ActionWorkflow, repo.OwnerID, repo.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, grant := range grants {
+		publicOwner := builder.Select("id").From("`user`").Where(builder.Eq{"visibility": api.VisibleTypePublic})
+		linked := builder.Select("org_id").From("enterprise_org").Where(builder.Eq{"enterprise_id": grant.EnterpriseID})
+		ok, err := db.Exist[repo_model.Repository](ctx, builder.And(
+			builder.Eq{"id": grant.RefID, "owner_id": grant.SourceOrgID, "is_private": false, "is_fork": false, "is_archived": false, "is_mirror": false},
+			builder.In("owner_id", publicOwner), builder.In("owner_id", linked)))
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			sources = append(sources, &ActionScopedWorkflowSource{SourceRepoID: grant.RefID})
+		}
+	}
+	return sources, nil
+}
+
+func EffectiveWorkflowSourceForRepo(ctx context.Context, repo *repo_model.Repository, sourceRepoID int64) (bool, error) {
+	sources, err := ScopedWorkflowSourcesForRepo(ctx, repo)
+	if err != nil {
+		return false, err
+	}
+	for _, s := range sources {
+		if s.SourceRepoID == sourceRepoID {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // IsScopedWorkflowSourceEffective reports whether sourceRepoID is a scoped-workflow source effective for a repo owned by repoOwnerID.

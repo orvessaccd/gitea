@@ -1,0 +1,116 @@
+{{if or .Scope.CanRequest .Scope.CanAdjust}}
+	{{template "usage/grant_form" .}}
+{{else if .Scope.Global}}
+	<a class="ui small primary button tw-mb-3" href="{{QueryBuild .Link "tab" "accounts"}}">{{svg "octicon-plus"}} {{ctx.Locale.Tr "usage.flow.choose"}}</a>
+{{end}}
+<h4 class="ui top attached header flex-left-right tw-flex-wrap tw-gap-2">
+	<span>{{ctx.Locale.Tr (Iif .Inbox "usage.inbox" (print "usage.tab." .Tab))}} ({{ctx.Locale.Tr "admin.total" .Total}})</span>
+	{{template "usage/page_info" .}}
+</h4>
+<div class="ui attached segment">
+	<form class="ui form ignore-dirty usage-filters">
+		{{template "usage/inputs" .}}
+		{{if .Scope.Child}}<input type="hidden" name="org" value="{{.Scope.Child}}">{{end}}
+		<input type="hidden" name="resource" value="{{.Resource}}">
+		<select class="ui dropdown" name="status" aria-label="{{ctx.Locale.Tr "usage.status"}}">
+			<option value="">{{ctx.Locale.Tr "usage.all_statuses"}}</option>
+			{{range $status := .Statuses}}
+				<option value="{{$status}}"{{if eq $.Status $status}} selected{{end}}>{{ctx.Locale.Tr (Iif (eq $status "expired") "usage.expired" (Iif (and $.Scope.Site (eq $status "approved")) "usage.adjusted" (print "usage.status." $status)))}}</option>
+			{{end}}
+		</select>
+		<button type="submit" class="ui small button">{{ctx.Locale.Tr "usage.apply"}}</button>
+	</form>
+</div>
+<div class="ui attached segment">
+	<div class="flex-divided-list items-with-main">
+		{{range .Grants}}
+			<div class="item">
+				<div class="item-main">
+					<div class="item-header">
+						<div class="item-title">
+							{{if .Owner}}
+								{{svg (Iif .Owner.IsOrganization "octicon-organization" "octicon-person")}}
+								{{template "shared/user/name" .Owner}}
+								<span class="tw-text-12 tw-font-normal tw-text-text-light">#{{.OwnerID}}</span>
+							{{else if .OwnerID}}
+								{{ctx.Locale.Tr (Iif .EnterpriseID "usage.organization" "usage.owner")}} #{{.OwnerID}}
+							{{else}}
+								{{svg "octicon-briefcase"}}
+								{{if .EnterpriseName}}{{.EnterpriseName}}{{else}}{{ctx.Locale.Tr "usage.enterprise"}}{{end}}
+								<span class="tw-text-12 tw-font-normal tw-text-text-light">#{{.EnterpriseID}}</span>
+							{{end}}
+						</div>
+						<div class="item-trailing">
+							<span class="ui small basic {{if not .Expired}}{{if eq .Status "approved"}}green{{else if eq .Status "pending"}}orange{{else if eq .Status "rejected"}}red{{end}}{{end}} label">{{ctx.Locale.Tr (Iif (and $.Scope.Site (eq .Status "approved")) "usage.adjusted" (print "usage.status." .Status))}}</span>
+							{{if .Expired}}<span class="ui small basic label">{{ctx.Locale.Tr "usage.expired"}}</span>{{end}}
+						</div>
+					</div>
+					<div class="flex-text-block tw-flex-wrap tw-mt-1">
+						<span class="tw-text-text-light">#{{.ID}}</span>
+						{{ctx.Locale.Tr (print "usage.resource." .Resource)}}
+						{{if .Exempt}}
+							<strong>{{ctx.Locale.Tr "usage.flow.waiver"}}</strong>
+						{{else}}
+							<strong class="tw-break-anywhere{{if lt .Amount 0}} tw-text-red{{end}}" data-tooltip-content="{{.AmountBase}}">{{.SignedAmount}}</strong>
+						{{end}}
+					</div>
+					<div class="item-body">
+						{{svg "octicon-person" 14}}
+						{{if .Requester}}
+							{{template "shared/user/name" .Requester}} <span class="tw-text-12">#{{.ActorID}}</span>
+						{{else}}
+							<span>{{ctx.Locale.Tr "usage.actor"}} {{.ActorID}}</span>
+						{{end}}
+						<span>·</span> {{DateUtils.FullTime .CreatedUnix}}
+					</div>
+					<div class="tw-break-anywhere">{{.Reason}}</div>
+					{{if .ExpiresUTC}}
+						<div class="item-body">{{svg "octicon-clock" 14}} {{ctx.Locale.Tr "usage.until"}} <span>{{.ExpiresUTC}}</span></div>
+					{{else if and (or (eq .Status "approved") (eq .Status "pending")) (not .Exempt)}}
+						<div class="item-body">{{svg "octicon-clock" 14}} {{ctx.Locale.Tr "usage.flow.no_expiry"}}</div>
+					{{end}}
+					{{if and .ReviewReason (or (ne .ActorID .ReviewerID) (ne .Reason .ReviewReason) (ne .CreatedUnix .ReviewedUnix))}}
+						<div class="item-body tw-mt-1">
+							{{svg "octicon-comment-discussion" 14}}
+							{{if .Reviewer}}{{template "shared/user/name" .Reviewer}}{{end}}
+							<span>{{ctx.Locale.Tr (Iif $.Scope.Site "usage.adjusted_by" "usage.reviewer") .ReviewerID}}</span> · {{DateUtils.FullTime .ReviewedUnix}}
+						</div>
+						<div class="tw-break-anywhere">{{.ReviewReason}}</div>
+					{{end}}
+					{{if .ManageURL}}
+						<a class="flex-text-inline tw-mt-1" href="{{.ManageURL}}">{{svg "octicon-gear" 14}} {{ctx.Locale.Tr (Iif $.Scope.Site "usage.manage_account" "usage.manage_org")}}</a>
+					{{end}}
+					{{if or .MayApprove .MayReject .MayRevoke}}
+						{{$action := ctx.Locale.Tr (Iif .MayRevoke "usage.flow.change_target" "usage.flow.request_target") .ID .AdjustmentTarget}}
+						{{$resource := ctx.Locale.Tr (print "usage.resource." .Resource)}}
+						{{$amount := Iif .Exempt (ctx.Locale.Tr "usage.flow.waiver") .SignedAmount}}
+						{{$until := or .ExpiresUTC (ctx.Locale.Tr "usage.flow.no_expiry")}}
+						<details class="tw-mt-2 usage-adjustment">
+							<summary class="tw-cursor-pointer tw-text-primary">{{ctx.Locale.Tr (Iif .MayRevoke "usage.revoke" "usage.review")}}</summary>
+							<form class="ui form form-fetch-action tw-mt-2" action="{{$.Scope.URL}}" method="post" data-global-init="initUsageAdjustmentForm">
+								{{template "usage/post_inputs" $}}
+								<input type="hidden" name="operation" value="review">
+								<input type="hidden" name="id" value="{{.ID}}">
+								{{if and (not .Exempt) (ne .AmountBase .AmountLabel)}}<p class="tw-break-anywhere">{{ctx.Locale.Tr "usage.change"}} {{.AmountBase}}</p>{{end}}
+								{{if .MayRevoke}}<p class="help">{{ctx.Locale.Tr "usage.flow.revoke_help"}}</p>{{end}}
+								{{template "usage/reason"}}
+								{{if .MayApprove}}
+									<button class="ui small primary button" name="decision" value="approved" type="submit" data-modal-confirm-header="{{$action}}" data-modal-confirm-content="{{ctx.Locale.Tr "usage.confirm_approve" .ID}} · {{$resource}} · {{$amount}} · {{$until}}">{{ctx.Locale.Tr "usage.approve"}}</button>
+								{{end}}
+								{{if .MayReject}}
+									<button class="ui small red button" name="decision" value="rejected" type="submit" data-modal-confirm-header="{{$action}}" data-modal-confirm-content="{{ctx.Locale.Tr "usage.confirm_reject" .ID}} · {{$resource}} · {{$amount}}">{{ctx.Locale.Tr "usage.reject"}}</button>
+								{{end}}
+								{{if .MayRevoke}}
+									<button class="ui small red button" name="decision" value="revoked" type="submit" data-modal-confirm-header="{{$action}}" data-modal-confirm-content="{{ctx.Locale.Tr "usage.confirm_revoke" .ID}} · {{$resource}} · {{$amount}}">{{ctx.Locale.Tr "usage.revoke"}}</button>
+								{{end}}
+								<button type="reset" class="ui small button">{{ctx.Locale.Tr "cancel"}}</button>
+							</form>
+						</details>
+					{{end}}
+				</div>
+			</div>
+		{{else}}
+			<div class="item tw-justify-center">{{ctx.Locale.Tr "no_results_found"}}</div>
+		{{end}}
+	</div>
+</div>

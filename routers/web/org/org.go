@@ -15,6 +15,7 @@ import (
 	"gitea.dev/modules/log"
 	"gitea.dev/modules/setting"
 	"gitea.dev/modules/templates"
+	"gitea.dev/modules/util"
 	"gitea.dev/services/audit"
 	"gitea.dev/services/context"
 	"gitea.dev/services/forms"
@@ -63,6 +64,8 @@ func CreatePost(ctx *context.Context) {
 		var errNameReserved db.ErrNameReserved
 		var errNamePatternNotAllowed db.ErrNamePatternNotAllowed
 		switch {
+		case errors.Is(err, util.ErrInvalidArgument):
+			ctx.JSONErrorWithField(ctx.Tr("invalid_data", form.Visibility), "Visibility")
 		case user_model.IsErrUserAlreadyExist(err):
 			ctx.JSONErrorWithField(ctx.Tr("form.org_name_been_taken"), "OrgName")
 		case errors.As(err, &errNameReserved):

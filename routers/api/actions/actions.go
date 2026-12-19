@@ -16,6 +16,7 @@ import (
 func Routes(prefix string) *web.Router {
 	m := web.NewRouter()
 	m.AfterRouting(common.AuditOrigin(audit_model.OriginAPI))
+	m.Post("/runner/egress", ReportRunnerEgress)
 	m.Group("/oidc", func() {
 		m.Get("/.well-known/openid-configuration", oidcConfiguration)
 		m.Get("/jwks", oidcKeys)

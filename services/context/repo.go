@@ -510,6 +510,10 @@ func repoAssignmentLegacy(ctx *Context, data *repoAssignmentPrepareDataStruct) {
 		ctx.NotFound()
 		return
 	}
+	prepareEnterpriseWebPath(ctx, repo.Owner)
+	if ctx.Written() {
+		return
+	}
 	ctx.Data["Permission"] = &ctx.Repo.Permission
 
 	if repo.IsMirror {
@@ -560,23 +564,27 @@ func repoAssignmentPrepareOwner(ctx *Context, data *repoAssignmentPrepareDataStr
 		ctx.Repo.Owner = ctx.Doer
 	} else {
 		ctx.Repo.Owner, err = user_model.GetUserByName(ctx, userName)
-		if err != nil {
-			if user_model.IsErrUserNotExist(err) {
-				// go-get does not support redirects
-				// https://github.com/golang/go/issues/19760
-				if ctx.FormString("go-get") == "1" {
-					EarlyResponseForGoGetMeta(ctx)
-					return
-				}
-
-				if redirectUserID, err := user_model.LookupUserRedirect(ctx, userName); err == nil {
-					RedirectToUser(ctx.Base, ctx.Doer, userName, redirectUserID)
-				} else {
-					ctx.ServerErrorAuto(err)
-				}
-			} else {
-				ctx.ServerErrorAuto(err)
+		if user_model.IsErrUserNotExist(err) {
+			// go-get does not support redirects
+			// https://github.com/golang/go/issues/19760
+			if ctx.FormString("go-get") == "1" {
+				EarlyResponseForGoGetMeta(ctx)
+				return
 			}
+			redirectUserID, err := user_model.LookupUserRedirect(ctx, userName)
+			if err != nil {
+				ctx.ServerErrorAuto(err)
+				return
+			}
+			ctx.Repo.Owner = enterpriseOrgAlias(ctx, redirectUserID)
+			if ctx.Repo.Owner == nil {
+				if !ctx.Written() {
+					RedirectToUser(ctx.Base, ctx.Doer, userName, redirectUserID)
+				}
+				return
+			}
+		} else if err != nil {
+			ctx.ServerErrorAuto(err)
 			return
 		}
 	}
@@ -615,7 +623,10 @@ func repoAssignmentPrepareRepo(ctx *Context, data *repoAssignmentPrepareDataStru
 		if repo_model.IsErrRepoNotExist(err) {
 			redirectRepoID, err := LookupRedirectRepo(ctx, ctx.Doer, ctx.Repo.Owner.ID, repoName)
 			if err == nil {
-				RedirectToRepo(ctx.Base, redirectRepoID)
+				data.repo = enterpriseRepoAlias(ctx, redirectRepoID)
+				if data.repo == nil && !ctx.Written() {
+					RedirectToRepo(ctx.Base, redirectRepoID)
+				}
 			} else if repo_model.IsErrRedirectNotExist(err) {
 				if ctx.FormString("go-get") == "1" {
 					EarlyResponseForGoGetMeta(ctx)
@@ -729,6 +740,10 @@ func repoAssignmentPrepareTemplateData(ctx *Context, data *repoAssignmentPrepare
 }
 
 func repoAssignmentIsHomeOrSettings(ctx *Context, data *repoAssignmentPrepareDataStruct) bool {
+	if route := getEnterpriseRoute(ctx); route != nil {
+		subpath := route.repoSubpath()
+		return subpath == "" || strings.HasPrefix(subpath+"/", "settings/") || subpath == "-/migrate/status"
+	}
 	repoLink := data.repo.Link()
 	return ctx.Link == repoLink ||
 		strings.HasPrefix(ctx.Link+"/", repoLink+"/settings/") ||
@@ -1095,13 +1110,19 @@ func RepoRefByType(detectRefType git.RefType) func(*Context) {
 				refSubPath := "src"
 				// remove the "/subpath/owner/repo/" prefix, the names are case-insensitive
 				remainingLowerPath, cut := strings.CutPrefix(setting.AppSubURL+strings.ToLower(ctx.Req.URL.Path), strings.ToLower(ctx.Repo.RepoLink)+"/")
-				if cut {
+				if route := getEnterpriseRoute(ctx); route != nil {
+					refSubPath, _, _ = strings.Cut(route.repoSubpath(), "/")
+				} else if cut {
 					refSubPath, _, _ = strings.Cut(remainingLowerPath, "/") // it could be "src" or "commits"
 				}
 				if fallbackDefaultBranch {
 					redirect = fmt.Sprintf("%s/%s/%s/%s/%s", ctx.Repo.RepoLink, refSubPath, refType, util.PathEscapeSegments(refShortName), ctx.PathParamRaw("*"))
 				} else {
 					redirect = fmt.Sprintf("%s/%s/%s/%s", ctx.Repo.RepoLink, refSubPath, refType, ctx.PathParamRaw("*"))
+				}
+				if route := getEnterpriseRoute(ctx); route != nil && isEnterprisePage(ctx.Req, route.tail) {
+					redirectEnterprisePage(ctx, redirect)
+					return
 				}
 				if ctx.Req.URL.RawQuery != "" {
 					redirect += "?" + ctx.Req.URL.RawQuery

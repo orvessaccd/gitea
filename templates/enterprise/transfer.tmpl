@@ -1,0 +1,110 @@
+{{$org := or (index .TransferParties.OrgNames .Transfer.OrgID) (printf "#%d" .Transfer.OrgID)}}
+{{$suspended := .TransferParties.Suspended .Transfer}}
+<div class="ui attached segment">
+	<div class="flex-left-right">
+		<div class="flex-text-block tw-flex-wrap tw-break-anywhere">
+			{{svg "octicon-organization" 20}}
+			<strong>{{$org}}</strong>
+			{{if .Transfer.ID}}
+				<span class="ui small basic label {{if eq .Transfer.Status "pending"}}orange{{else if eq .Transfer.Status "accepted"}}green{{end}}">{{ctx.Locale.Tr (printf "enterprise.transfer.status.%s" .Transfer.Status)}}</span>
+			{{else}}
+				<span class="ui small basic label">{{ctx.Locale.Tr "enterprise.transfer.draft"}}</span>
+			{{end}}
+		</div>
+		{{if .Transfer.ID}}<span class="text muted">{{DateUtils.FullTime .Transfer.UpdatedUnix}}</span>{{end}}
+	</div>
+	<div class="enterprise-transfer-flow">
+		<div>
+			<span class="text small muted">{{ctx.Locale.Tr "enterprise.transfer.source"}}</span>
+			<strong>{{template "enterprise/transfer_party" dict "Parties" .TransferParties "ID" .Transfer.FromID}}</strong>
+		</div>
+		{{svg "octicon-arrow-right" 20 "tw-text-text-light"}}
+		<div>
+			<span class="text small muted">{{ctx.Locale.Tr "enterprise.transfer.destination_name"}}</span>
+			<strong>{{template "enterprise/transfer_party" dict "Parties" .TransferParties "ID" .Transfer.ToID}}</strong>
+		</div>
+	</div>
+	{{if and (eq .Transfer.Status "pending") .Preview (not $suspended) (not .Preview.TargetPolicyBlocked) (not .Preview.TargetOverQuota)}}
+		<p class="tw-text-text-light">
+			{{if .CanDecideTransfer}}{{ctx.Locale.Tr "enterprise.transfer.for_approval"}}{{else}}{{ctx.Locale.Tr "enterprise.transfer.awaiting"}}{{end}}
+		</p>
+	{{end}}
+</div>
+{{if .WithdrawOnly}}
+	<div class="ui attached segment">
+		<div class="ui warning message">{{ctx.Locale.Tr "enterprise.transfer.withdraw_only"}}</div>
+		<form class="ui form form-fetch-action" method="post" action="{{.TransferView.Detail .Transfer.ID}}">
+			<button type="submit" class="ui basic button" name="action" value="cancel" data-modal-confirm="{{ctx.Locale.Tr "enterprise.transfer.withdraw_prompt" $org}}">{{ctx.Locale.Tr "enterprise.transfer.withdraw"}}</button>
+		</form>
+	</div>
+{{end}}
+{{with .Preview}}
+	<div class="ui attached segment">
+		<strong>{{ctx.Locale.Tr "enterprise.transfer.impact"}}</strong>
+		<dl class="enterprise-transfer-impact">
+			<div><dt>{{ctx.Locale.Tr "org.members"}}</dt><dd>{{.Members}}</dd></div>
+			<div><dt>{{ctx.Locale.Tr "enterprise.nav.repositories"}}</dt><dd>{{.Repositories}}</dd></div>
+			<div><dt>{{ctx.Locale.Tr "enterprise.transfer.storage"}}</dt><dd>{{FormatByteSize .StorageBytes}}</dd></div>
+			<div><dt>{{ctx.Locale.Tr "enterprise.transfer.collaborators"}}</dt><dd>{{.Collaborators}}</dd></div>
+			<div><dt>{{ctx.Locale.Tr "enterprise.transfer.grants"}}</dt><dd>{{.EnterpriseGrants}}</dd></div>
+			<div><dt>{{ctx.Locale.Tr "enterprise.transfer.secrets"}}</dt><dd>{{.Secrets}}</dd></div>
+			{{if .ActionGrants}}<div><dt>{{ctx.Locale.Tr "enterprise.transfer.action_grants"}}</dt><dd>{{.ActionGrants}}</dd></div>{{end}}
+			{{if .SharedWorkflows}}<div><dt>{{ctx.Locale.Tr "enterprise.transfer.shared_workflows"}}</dt><dd>{{.SharedWorkflows}}</dd></div>{{end}}
+		</dl>
+		<div class="flex-relaxed-list tw-text-text-light">
+			<div>{{ctx.Locale.Tr "enterprise.transfer.quota_help"}}</div>
+			{{if .FromID}}<div>{{ctx.Locale.Tr "enterprise.transfer.access_help"}}</div>{{end}}
+		</div>
+		{{if .BecomesPrivate}}<div class="ui warning message">{{ctx.Locale.Tr "enterprise.transfer.becomes_private"}}</div>{{end}}
+		{{if .SharedWorkflows}}<div class="ui warning message">{{ctx.Locale.Tr "enterprise.transfer.workflow_help"}}</div>{{end}}
+		{{if $suspended}}<div class="ui warning message">{{ctx.Locale.Tr "enterprise.transfer.suspended"}}</div>{{end}}
+		{{if .TargetPolicyBlocked}}<div class="ui error message">{{ctx.Locale.Tr "enterprise.transfer.private_only"}}</div>{{end}}
+		{{if .TargetOverQuota}}
+			<div class="ui error message">
+				{{if .TargetQuotaResource}}
+					<strong>{{ctx.Locale.Tr (print "usage.resource." .TargetQuotaResource)}}</strong> · {{ctx.Locale.Tr "enterprise.transfer.quota_shortage"}}
+				{{else}}
+					{{ctx.Locale.Tr "enterprise.transfer.quota_exceeded"}}
+				{{end}}
+			</div>
+		{{end}}
+	</div>
+	<div class="ui attached segment">
+		{{if not $.Transfer.ID}}
+			{{if not $suspended}}
+				<p>{{if .ToID}}{{ctx.Locale.Tr "enterprise.transfer.preview_join"}}{{else}}{{ctx.Locale.Tr "enterprise.transfer.preview_detach"}}{{end}}</p>
+			{{end}}
+			<form class="ui form form-fetch-action flex-text-block tw-flex-wrap" method="post" action="{{$.TransferView.List}}">
+				<input type="hidden" name="org_id" value="{{.OrgID}}">
+				<input type="hidden" name="from_id" value="{{.FromID}}">
+				<input type="hidden" name="to_id" value="{{.ToID}}">
+				{{if not .ToID}}<input type="hidden" name="detach" value="1">{{end}}
+				{{if not $suspended}}
+					<button type="submit" class="ui primary button">{{ctx.Locale.Tr "enterprise.transfer.request"}}</button>
+				{{end}}
+				<a class="ui button" href="{{$.EditTransfer}}">{{ctx.Locale.Tr "enterprise.transfer.edit"}}</a>
+				<a class="muted" href="{{$.TransferView.Back}}">{{ctx.Locale.Tr "cancel"}}</a>
+			</form>
+		{{else}}
+			<form class="ui form form-fetch-action flex-text-block tw-flex-wrap" method="post" action="{{$.TransferView.Detail $.Transfer.ID}}">
+				{{if $.CanDecideTransfer}}
+					{{if not $suspended}}
+						<button type="submit" class="ui primary button" name="action" value="accept" data-modal-confirm="{{ctx.Locale.Tr "enterprise.transfer.confirm"}}" {{if or .TargetPolicyBlocked .TargetOverQuota}}disabled{{end}}>{{ctx.Locale.Tr "enterprise.transfer.accept"}}</button>
+					{{end}}
+					<button type="submit" class="ui basic red button" name="action" value="reject" data-modal-confirm="{{ctx.Locale.Tr "enterprise.transfer.reject_prompt" $org}}">{{ctx.Locale.Tr "enterprise.transfer.reject"}}</button>
+				{{end}}
+				{{if $.CanCancelTransfer}}
+					<button type="submit" class="ui basic button" name="action" value="cancel" data-modal-confirm="{{ctx.Locale.Tr "enterprise.transfer.withdraw_prompt" $org}}">{{ctx.Locale.Tr "enterprise.transfer.withdraw"}}</button>
+				{{end}}
+			</form>
+		{{end}}
+	</div>
+{{end}}
+{{if .Transfer.ID}}
+	<div class="flex-left-right tw-mt-3">
+		{{template "enterprise/transfer_back" .}}
+		{{if eq .Transfer.Status "pending"}}
+			<a class="flex-text-inline" href="{{.TransferView.History}}">{{svg "octicon-history"}} {{ctx.Locale.Tr "enterprise.transfer.history"}}</a>
+		{{end}}
+	</div>
+{{end}}

@@ -461,6 +461,11 @@ func prepareMigrationTasks() []*migration {
 		newMigration(382, "Delete unused ActivityPub key pairs from user settings", v29.DeleteActivityPubKeyPairs),
 		newMigration(383, "Add use_owner_ssh_key column to mirror and push_mirror", v29.AddUseOwnerSSHKeyToMirrors),
 		newMigration(384, "Move latest_release_id into the releases unit config", v29.MoveLatestReleaseIDToReleasesUnit),
+		newMigration(385, "Add enterprise organizations, membership and policies", v29.AddEnterpriseManagement),
+		newMigration(386, "Add resource usage ledger, limits and reservations", v29.AddResourceMetering),
+		newMigration(387, "Record Actions time limits and log retention at dispatch", v29.AddTaskLimits),
+		newMigration(388, "Add on-demand cloud runners and runtime approvals", v29.AddCloudRunners),
+		newMigration(389, "Add unified CNY budgets, price groups and runner egress", v29.AddUsagePricing),
 	}
 	return preparedMigrations
 }

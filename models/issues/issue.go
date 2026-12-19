@@ -615,16 +615,34 @@ func GetIssueByRepoID(ctx context.Context, repoID, issueID int64) (*Issue, error
 // GetIssuesByIDs return issues with the given IDs.
 // If keepOrder is true, the order of the returned issues will be the same as the given IDs.
 func GetIssuesByIDs(ctx context.Context, issueIDs []int64, keepOrder ...bool) (IssueList, error) {
+	return getIssuesByIDs(ctx, issueIDs, util.OptionalArg(keepOrder), nil)
+}
+
+// GetReadableIssuesByIDs rechecks index results against current unit permissions.
+// A visibility change may have committed before a search backend reindexes the repository.
+func GetReadableIssuesByIDs(ctx context.Context, issueIDs []int64, viewer *user_model.User) (IssueList, error) {
+	cond := repo_model.AllowedOwnerRequestCond(ctx, viewer)
+	if scope := ReadableRepoCond(viewer); scope != nil {
+		cond = cond.And(scope)
+	}
+	return getIssuesByIDs(ctx, issueIDs, true, cond)
+}
+
+func getIssuesByIDs(ctx context.Context, issueIDs []int64, keepOrder bool, repoCond builder.Cond) (IssueList, error) {
 	issues := make([]*Issue, 0, len(issueIDs))
 	if len(issueIDs) == 0 {
 		return issues, nil
 	}
 
-	if err := db.GetEngine(ctx).In("id", issueIDs).Find(&issues); err != nil {
+	sess := db.GetEngine(ctx).In("issue.id", issueIDs)
+	if repoCond != nil && repoCond.IsValid() {
+		sess = sess.Join("INNER", "repository", "repository.id = issue.repo_id").Select("issue.*").And(repoCond)
+	}
+	if err := sess.Find(&issues); err != nil {
 		return nil, err
 	}
 
-	if len(keepOrder) > 0 && keepOrder[0] {
+	if keepOrder {
 		m := make(map[int64]*Issue, len(issues))
 		appended := container.Set[int64]{}
 		for _, issue := range issues {

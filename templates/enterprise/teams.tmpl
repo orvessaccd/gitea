@@ -1,0 +1,82 @@
+{{template "enterprise/layout_head" .}}
+{{$canCreate := and .CanManageEnterprise (not .Enterprise.Suspended) (not .TeamFilterUser)}}
+{{if .TeamFilterUser}}
+	<a class="flex-text-inline" href="{{.MemberTeamsBack}}">
+		{{svg "octicon-arrow-left"}}
+		{{if .FromRemovalPreview}}{{ctx.Locale.Tr "enterprise.people.back_preview"}}{{else}}{{ctx.Locale.Tr "enterprise.people.back_members"}}{{end}}
+	</a>
+{{end}}
+<h4 class="ui top attached header flex-left-right tw-flex-wrap tw-gap-2">
+	<span class="flex-text-block tw-flex-wrap tw-break-anywhere">
+		{{if .TeamFilterUser}}
+			{{ctx.AvatarUtils.Avatar .TeamFilterUser 24}}
+			{{template "shared/user/name" .TeamFilterUser}}
+			{{svg "octicon-chevron-right" 14}}
+		{{end}}
+		{{ctx.Locale.Tr "enterprise.nav.teams"}} <span class="ui small label">{{.Total}}</span>
+	</span>
+	{{if $canCreate}}
+		<button type="button" class="ui primary tiny button show-modal" data-modal="#enterprise-new-team">{{svg "octicon-plus"}} {{ctx.Locale.Tr "org.create_new_team"}}</button>
+	{{else if .TeamFilterUser}}
+		<a class="muted flex-text-inline" href="{{.Link}}">{{svg "octicon-x" 14}} {{ctx.Locale.Tr "enterprise.people.clear_member"}}</a>
+	{{end}}
+</h4>
+{{if or .Teams .Keyword}}
+	{{template "enterprise/members_search" .}}
+{{end}}
+<div class="ui attached segment">
+	<div class="flex-divided-list items-with-main">
+		{{range .Teams}}
+			{{$detail := printf "%s/teams/%d" $.Enterprise.Link .ID}}
+			{{$teamURL := QueryBuild $detail "from" (Iif (ne $.PeopleSource "teams") $.PeopleSource)}}
+			<div class="item tw-items-center">
+				<div class="item-leading">{{svg "octicon-people" 24}}</div>
+				<div class="item-main">
+					<div class="item-header tw-items-center">
+						<div class="item-title">
+							<a class="tw-break-anywhere tw-text-primary" href="{{$teamURL}}">{{.Name}}</a>
+						</div>
+						<div class="item-trailing">
+							<a class="muted flex-text-inline" href="{{$teamURL}}">{{ctx.Locale.Tr "enterprise.nav.members"}} <span class="ui small label">{{index $.TeamSizes .ID}}</span></a>
+							<a class="muted flex-text-inline" href="{{QueryBuild $teamURL "tab" "repositories"}}">{{svg "octicon-repo" 14}} {{ctx.Locale.Tr "enterprise.nav.repositories"}}</a>
+							{{if $.CanManageEnterprise}}
+								<a class="muted flex-text-inline" href="{{QueryBuild $teamURL "tab" "settings"}}" aria-label="{{ctx.Locale.Tr "org.teams.settings"}}" data-tooltip-content="{{ctx.Locale.Tr "org.teams.settings"}}">{{svg "octicon-gear"}}</a>
+							{{end}}
+						</div>
+					</div>
+					{{if .Description}}<div class="item-body tw-break-anywhere">{{.Description}}</div>{{end}}
+				</div>
+			</div>
+		{{else}}
+			{{if .Keyword}}
+				<div class="item">{{ctx.Locale.Tr "search.no_results"}}</div>
+			{{else if .TeamFilterUser}}
+				<div class="item">{{ctx.Locale.Tr "enterprise.people.no_teams"}}</div>
+			{{else}}
+				<div class="empty-placeholder">
+					{{svg "octicon-people" 48}}
+					<h2>{{ctx.Locale.Tr "enterprise.teams.empty"}}</h2>
+					<p>{{ctx.Locale.Tr "enterprise.teams.hint"}}</p>
+				</div>
+			{{end}}
+		{{end}}
+	</div>
+</div>
+{{template "base/paginate" .}}
+{{if $canCreate}}
+	<dialog class="modal-dialog" id="enterprise-new-team">
+		<div class="header">
+			{{ctx.Locale.Tr "org.create_new_team"}}
+			<button type="button" class="close-modal"></button>
+		</div>
+		<form class="ui form form-fetch-action" method="post" action="{{.Enterprise.Link}}/teams/new">
+			<input type="hidden" name="from" value="{{.PeopleSource}}">
+			<div class="content">
+				<p class="flex-text-block tw-break-anywhere">{{template "enterprise/avatar" .Enterprise}} {{.Enterprise.Name}}</p>
+				{{template "enterprise/teams_fields" .}}
+			</div>
+			{{template "base/modal_actions_confirm" dict "ModalButtonTypes" "confirm" "ModalButtonOkText" (ctx.Locale.Tr "enterprise.people.create_team")}}
+		</form>
+	</dialog>
+{{end}}
+{{template "enterprise/layout_footer" .}}

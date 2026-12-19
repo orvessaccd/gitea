@@ -1,0 +1,39 @@
+{{template "enterprise/layout_head" .}}
+{{if .CanManageEnterprise}}
+	<overflow-menu class="ui secondary pointing tabular borderless menu">
+		<div class="overflow-menu-items">
+			<a class="{{if eq .MembersTab "members"}}active {{end}}item" href="{{.Enterprise.Link}}/members">{{ctx.Locale.Tr "enterprise.nav.members"}}</a>
+			<a class="{{if eq .MembersTab "invitations"}}active {{end}}item" href="?tab=invitations">{{ctx.Locale.Tr "enterprise.members.invitations"}}</a>
+			<a class="{{if eq .MembersTab "collaborators"}}active {{end}}item" href="?tab=collaborators">{{ctx.Locale.Tr "enterprise.members.external"}}</a>
+		</div>
+	</overflow-menu>
+{{end}}
+{{if eq .MembersTab "collaborators"}}
+	{{template "enterprise/members_grants" .}}
+{{else}}
+	{{if and (not .CanManageEnterprise) (eq .MembersTab "invitations")}}
+		<a class="flex-text-inline" href="{{.Enterprise.Link}}/members">{{svg "octicon-arrow-left"}} {{ctx.Locale.Tr "enterprise.people.back_members"}}</a>
+	{{end}}
+	<h4 class="ui top attached header flex-left-right tw-flex-wrap tw-gap-2">
+		<span class="flex-text-block">
+			{{if eq .MembersTab "members"}}{{ctx.Locale.Tr "enterprise.nav.members"}}{{else}}{{ctx.Locale.Tr "enterprise.members.invitations"}}{{end}}
+			{{if .Page}}<span class="ui small label">{{.Total}}</span>{{end}}
+		</span>
+		{{if not .Enterprise.Suspended}}
+			<button type="button" class="ui primary tiny button show-modal" data-modal="#enterprise-invite">
+				{{svg "octicon-person-add"}} {{if .CanManageEnterprise}}{{ctx.Locale.Tr "enterprise.members.invite"}}{{else}}{{ctx.Locale.Tr "enterprise.members.nominate"}}{{end}}
+			</button>
+		{{end}}
+	</h4>
+	{{if eq .MembersTab "members"}}
+		{{template "enterprise/members_list" .}}
+	{{else if .CanManageEnterprise}}
+		{{template "enterprise/members_requests" .}}
+	{{else}}
+		<div class="ui attached segment">{{ctx.Locale.Tr "enterprise.members.approval_hint"}}</div>
+	{{end}}
+	{{if not .Enterprise.Suspended}}
+		{{template "enterprise/members_invite" .}}
+	{{end}}
+{{end}}
+{{template "enterprise/layout_footer" .}}

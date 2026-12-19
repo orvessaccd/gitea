@@ -3,7 +3,7 @@
 		<img width="30" height="30" src="{{AssetUrlPrefix}}/img/logo.svg" alt="{{ctx.Locale.Tr "logo"}}" aria-hidden="true">
 	</a>
 
-	<button type="button" class="item btn only-mobile" id="navbar-expand-toggle" aria-label="{{ctx.Locale.Tr "home.nav_menu"}}">{{svg "octicon-three-bars"}}</button>
+	<button type="button" class="item btn only-mobile" id="navbar-expand-toggle" aria-expanded="false" aria-label="{{ctx.Locale.Tr "home.nav_menu"}}">{{svg "octicon-three-bars"}}</button>
 
 	<div class="navbar-list navbar-left">
 		{{if and .IsSigned .MustChangePassword}}
@@ -21,6 +21,7 @@
 				{{end}}
 			{{end}}
 			<a class="item{{if .PageIsExplore}} active{{end}}" href="{{AppSubUrl}}/explore/repos">{{ctx.Locale.Tr "explore_title"}}</a>
+			<a class="item{{if .PageIsEnterprise}} active{{end}}" href="{{EnterpriseRoot}}">{{ctx.Locale.Tr "enterprise.title"}}</a>
 		{{else if .IsLandingPageOrganizations}}
 			<a class="item{{if .PageIsExplore}} active{{end}}" href="{{AppSubUrl}}/explore/organizations">{{ctx.Locale.Tr "explore_title"}}</a>
 		{{else}}
@@ -99,6 +100,10 @@
 						{{svg "octicon-person"}}
 						{{ctx.Locale.Tr "your_profile"}}
 					</a>
+					<a class="{{if .PageIsEnterprise}}active {{end}}item" href="{{EnterpriseRoot}}">
+						{{svg "octicon-briefcase"}}
+						{{ctx.Locale.Tr "enterprise.title"}}
+					</a>
 					{{if not .DisableStars}}
 						<a class="item" href="{{.SignedUser.HomeLink}}?tab=stars">
 							{{svg "octicon-star"}}
@@ -119,7 +124,7 @@
 					</a>
 					{{if .IsAdmin}}
 					<div class="divider"></div>
-					<a class="{{if .PageIsAdmin}}active {{end}}item" href="{{AppSubUrl}}/-/admin">
+					<a class="{{if .PageIsAdmin}}active {{end}}item" href="{{AppSubUrl}}/-/AdminTools">
 						{{svg "octicon-server"}}
 						{{ctx.Locale.Tr "admin_panel"}}
 					</a>

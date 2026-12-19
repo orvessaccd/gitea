@@ -8,13 +8,16 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"gitea.dev/models/db"
 	repo_model "gitea.dev/models/repo"
 	"gitea.dev/models/unittest"
 	"gitea.dev/modules/test"
+	repo_service "gitea.dev/services/repository"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestRepoActivity(t *testing.T) {
@@ -46,23 +49,62 @@ func TestRepoActivity(t *testing.T) {
 		// Create releases (1 new release)
 		createNewRelease(t, session, "/user2/repo1", "v1.0.0", "v1.0.0", false, false)
 
-		// Open Activity page and check stats
+		// The shell must stay independent of repository statistics.
 		req := NewRequest(t, "GET", "/user2/repo1/activity")
 		resp = session.MakeRequest(t, req, http.StatusOK)
+		assert.NotContains(t, resp.Body.String(), "repoActivityTopAuthors")
+		assert.NotContains(t, resp.Body.String(), "This is a pull title")
 		htmlDoc := NewHTMLParser(t, resp.Body)
+		assert.Equal(t, "weekly", htmlDoc.doc.Find("#repo-activity-pulse").AttrOr("data-period", ""))
 
-		for _, section := range []struct {
-			selector string
-			count    int
-		}{
-			{"#published-releases", 1},     // Should be 1 published release
-			{"#merged-pull-requests", 1},   // Should be 1 merged pull request
-			{"#proposed-pull-requests", 2}, // Should be 2 proposed pull requests
-			{"#new-issues", 3},             // Should be 3 new issues
-		} {
-			list := htmlDoc.doc.Find(section.selector).Next().Find("p.desc")
-			assert.Len(t, list.Nodes, section.count)
+		const prefix = "/user2/repo1/activity/weekly/data/"
+		load := func(section string) repo_service.PulseResult {
+			t.Helper()
+			res := session.MakeRequest(t, NewRequest(t, "GET", prefix+section), NoExpectedStatus)
+			if res.Code == http.StatusAccepted {
+				assert.Equal(t, "1", res.Header().Get("Retry-After"))
+				require.Eventually(t, func() bool {
+					res = session.MakeRequest(t, NewRequest(t, "GET", prefix+section), NoExpectedStatus)
+					return res.Code != http.StatusAccepted
+				}, 10*time.Second, 25*time.Millisecond)
+			}
+			require.Equal(t, http.StatusOK, res.Code, section)
+			assert.Contains(t, res.Header().Get("Cache-Control"), "no-store")
+			assert.NotContains(t, res.Body.String(), "author_email")
+			return DecodeJSON(t, res, repo_service.PulseResult{})
 		}
+		summary := load("summary")
+		require.NotNil(t, summary.PulseSummary)
+		require.NotNil(t, summary.New)
+		require.NotNil(t, summary.Opened)
+		require.NotNil(t, summary.Merged)
+		require.NotNil(t, summary.Releases)
+		assert.EqualValues(t, 3, summary.New.Count)
+		assert.EqualValues(t, 2, summary.Opened.Count)
+		assert.EqualValues(t, 1, summary.Merged.Count)
+		assert.EqualValues(t, 1, summary.Releases.Count)
+		for section, count := range map[string]int{"releases": 1, "merged": 1, "opened": 2, "new": 3} {
+			page := load(section)
+			require.NotNil(t, page.PulsePage)
+			require.Len(t, page.Items, count)
+			assert.EqualValues(t, count, page.Total)
+			assert.True(t, strings.HasPrefix(page.Items[0].URL, "/user2/repo1/"))
+		}
+		page := load("new?page=2&limit=2")
+		require.NotNil(t, page.PulsePage)
+		require.Len(t, page.Items, 1)
+		assert.Equal(t, "Issue 3", page.Items[0].Title)
+		assert.EqualValues(t, 3, page.Total)
+		code := load("code")
+		require.NotNil(t, code.PulseCode)
+		assert.GreaterOrEqual(t, code.CommitCountAll, code.CommitCount)
+		assert.LessOrEqual(t, len(code.Authors), 10)
+		session.MakeRequest(t, NewRequest(t, "GET", prefix+"new?page=0"), http.StatusBadRequest)
+		session.MakeRequest(t, NewRequest(t, "GET", prefix+"new?limit=51"), http.StatusBadRequest)
+		session.MakeRequest(t, NewRequest(t, "GET", prefix+"other"), http.StatusNotFound)
+		MakeRequest(t, NewRequest(t, "GET", "/user2/repo2/activity/weekly/data/summary"), http.StatusNotFound)
+		testNewIssue(t, session, "user2", "repo1", "Issue 4", "Description 4")
+		assert.EqualValues(t, 4, load("summary").New.Count)
 
 		// Non-existing default branch
 		repo1 := unittest.AssertExistsAndLoadBean(t, &repo_model.Repository{Name: "repo1"})

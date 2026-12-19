@@ -94,6 +94,10 @@ func RenderUserSearch(ctx *context.Context, opts user_model.SearchUserOptions, t
 		return
 	}
 
+	if err := user_model.UserList(users).LoadEnterpriseWebPaths(ctx); err != nil {
+		ctx.ServerErrorAuto(err)
+		return
+	}
 	ctx.Data["Keyword"] = opts.Keyword
 	ctx.Data["Total"] = count
 	ctx.Data["Users"] = users

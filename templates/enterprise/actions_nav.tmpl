@@ -1,0 +1,10 @@
+<overflow-menu class="ui secondary pointing tabular borderless menu">
+	<div class="overflow-menu-items">
+		{{range .ActionKinds}}
+			<a class="{{if eq $.ActionKind .}}active {{end}}item" {{if eq $.ActionKind .}}aria-current="page"{{end}} href="{{$.Enterprise.Link}}/actions?kind={{.}}">{{ctx.Locale.Tr (printf "enterprise.actions.%s" .)}}</a>
+		{{end}}
+		{{if not .ActionsCleanup}}
+			<a class="{{if eq .ActionKind "queue"}}active {{end}}item" {{if eq .ActionKind "queue"}}aria-current="page"{{end}} href="{{.Enterprise.Link}}/actions/queue">{{ctx.Locale.Tr "actions.job_queue.title"}}</a>
+		{{end}}
+	</div>
+</overflow-menu>

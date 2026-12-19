@@ -56,7 +56,9 @@ func (g *RouterPathGroup) MatchPath(methods, pattern string, h ...any) {
 }
 
 func (g *RouterPathGroup) MatchPattern(methods string, pattern *RouterPathGroupPattern, h ...any) {
-	g.matchers = append(g.matchers, newRouterPathMatcher(methods, pattern, g.middlewares, h...))
+	matcher := newRouterPathMatcher(methods, pattern, g.middlewares, h...)
+	matcher.middlewares = append(matcher.middlewares, g.r.beforeHandler...)
+	g.matchers = append(g.matchers, matcher)
 }
 
 func (g *RouterPathGroup) UseUnescapedPath() {

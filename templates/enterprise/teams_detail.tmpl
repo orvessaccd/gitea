@@ -1,0 +1,71 @@
+{{template "enterprise/layout_head" .}}
+{{$teamURL := QueryBuild .Link "from" (Iif (ne .TeamFrom "teams") .TeamFrom)}}
+<a class="flex-text-inline" href="{{printf "%s/%s" .Enterprise.Link .TeamFrom}}">
+	{{svg "octicon-arrow-left"}}
+	{{if .FromMembers}}{{ctx.Locale.Tr "enterprise.people.back_members"}}{{else}}{{ctx.Locale.Tr "enterprise.people.back_teams"}}{{end}}
+</a>
+<h3 class="ui header tw-break-anywhere">
+	<span class="flex-text-block tw-break-anywhere">{{svg "octicon-people" 20}} {{.Team.Name}}</span>
+	{{if .Team.Description}}<span class="sub header">{{.Team.Description}}</span>{{end}}
+</h3>
+<overflow-menu class="ui secondary pointing tabular borderless menu">
+	<div class="overflow-menu-items">
+		<a class="{{if eq .TeamTab "members"}}active {{end}}item" href="{{$teamURL}}">{{ctx.Locale.Tr "enterprise.nav.members"}}</a>
+		<a class="{{if eq .TeamTab "repositories"}}active {{end}}item" href="{{QueryBuild $teamURL "tab" "repositories"}}">{{ctx.Locale.Tr "enterprise.nav.repositories"}}</a>
+		{{if .CanManageEnterprise}}
+			<a class="{{if eq .TeamTab "settings"}}active {{end}}item" href="{{QueryBuild $teamURL "tab" "settings"}}">{{ctx.Locale.Tr "org.teams.settings"}}</a>
+		{{end}}
+	</div>
+</overflow-menu>
+{{if eq .TeamTab "members"}}
+	{{$canAdd := and .CanManageTeamGrants (not .Enterprise.Suspended)}}
+	<h4 class="ui top attached header flex-left-right tw-flex-wrap tw-gap-2">
+		<span class="flex-text-block">{{ctx.Locale.Tr "org.teams.members"}} <span class="ui small label">{{.Total}}</span></span>
+		{{if $canAdd}}
+			<button type="button" class="ui primary tiny button show-modal" data-modal="#enterprise-add-member">{{svg "octicon-person-add"}} {{ctx.Locale.Tr "org.teams.add_team_member"}}</button>
+		{{else if and .CanManageEnterprise (not .Enterprise.Suspended)}}
+			<span class="muted flex-text-inline tw-font-normal">{{svg "octicon-lock" 14}} {{ctx.Locale.Tr "enterprise.people.requires_team_admin"}}</span>
+		{{end}}
+	</h4>
+	{{template "enterprise/members_list" .}}
+	{{if $canAdd}}
+		<dialog class="modal-dialog" id="enterprise-add-member">
+			<div class="header">
+				{{ctx.Locale.Tr "org.teams.add_team_member"}}
+				<button type="button" class="close-modal"></button>
+			</div>
+			<form class="ui form form-fetch-action" method="post" action="{{.Link}}/members">
+				<div class="content">
+					<p class="flex-text-block tw-break-anywhere">{{svg "octicon-people"}} {{.Team.Name}}</p>
+					{{template "enterprise/members_user_search" .}}
+					<p class="help">{{ctx.Locale.Tr "enterprise.people.team_add_hint"}}</p>
+				</div>
+				{{template "base/modal_actions_confirm" dict "ModalButtonTypes" "confirm" "ModalButtonOkText" (ctx.Locale.Tr "add")}}
+			</form>
+		</dialog>
+	{{end}}
+{{else if eq .TeamTab "repositories"}}
+	{{template "enterprise/members_grants" .}}
+{{else}}
+	{{if not .Enterprise.Suspended}}
+		<h4 class="ui top attached header">{{ctx.Locale.Tr "org.teams.settings"}}</h4>
+		<div class="ui attached segment">
+			<form class="ui form form-fetch-action" method="post" action="{{.Link}}/edit">
+				{{template "enterprise/teams_fields" .}}
+				<div class="flex-text-block tw-flex-wrap">
+					<button type="submit" class="ui primary button">{{ctx.Locale.Tr "save"}}</button>
+					<a href="{{$teamURL}}" class="ui basic button">{{ctx.Locale.Tr "cancel"}}</a>
+				</div>
+			</form>
+		</div>
+	{{end}}
+	{{if .CanManageTeamGrants}}
+		<h4 class="ui top attached error header">{{ctx.Locale.Tr "org.teams.delete_team"}}</h4>
+		<div class="ui attached error segment">
+			<button type="button" class="ui red button link-action" data-url="{{QueryBuild (printf "%s/delete" .Link) "from" .TeamFrom}}" data-modal-confirm="{{ctx.Locale.Tr "enterprise.people.delete_team_prompt" .Team.Name}}">{{ctx.Locale.Tr "org.teams.delete_team"}}</button>
+		</div>
+	{{else}}
+		<div class="ui info message">{{ctx.Locale.Tr "enterprise.teams.admin_required"}}</div>
+	{{end}}
+{{end}}
+{{template "enterprise/layout_footer" .}}

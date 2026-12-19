@@ -160,6 +160,11 @@ func (g *GiteaBackend) Batch(_ string, pointers []transfer.BatchItem, args trans
 
 // Download implements transfer.Backend. The returned reader must be closed by the caller.
 func (g *GiteaBackend) Download(oid string, args transfer.Args) (_ io.ReadCloser, _ int64, retErr error) {
+	// The SSH session authorized and reserved traffic for one direction.
+	// Check object commands independently of the preceding batch command.
+	if g.op != transfer.DownloadOperation {
+		return nil, 0, transfer.ErrForbidden
+	}
 	idMapStr, exists := args[argID]
 	if !exists {
 		return nil, 0, ErrMissingID
@@ -212,6 +217,9 @@ func (g *GiteaBackend) Download(oid string, args transfer.Args) (_ io.ReadCloser
 
 // Upload implements transfer.Backend.
 func (g *GiteaBackend) Upload(oid string, size int64, r io.Reader, args transfer.Args) error {
+	if g.op != transfer.UploadOperation {
+		return transfer.ErrForbidden
+	}
 	idMapStr, exists := args[argID]
 	if !exists {
 		return ErrMissingID

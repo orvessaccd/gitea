@@ -1,0 +1,144 @@
+{{$pool := .CloudPool}}
+<h4 class="ui top attached header flex-left-right tw-flex-wrap tw-gap-2">
+	{{ctx.Locale.Tr (Iif (gt $pool.ID 0) "cloud_runner.config.update_pools" "cloud_runner.config.create_pools")}}
+	{{if $pool.ID}}
+		<a class="ui small basic button" href="{{QueryBuild .Link "tab" "pricing" "pool" $pool.ID}}">{{ctx.Locale.Tr "cloud_runner.config.pricing"}}</a>
+	{{end}}
+</h4>
+<div class="ui bottom attached segment">
+	<form class="ui form form-fetch-action" method="post" action="{{.Link}}">
+		<input type="hidden" name="tab" value="pools">
+		<input type="hidden" name="op" value="{{if $pool.ID}}update{{else}}create{{end}}">
+		{{if $pool.ID}}
+			<input type="hidden" name="id" value="{{$pool.ID}}">
+			<input type="hidden" name="revision" value="{{$pool.Revision}}">
+			<input type="hidden" name="page" value="{{.CloudConfigPage}}">
+		{{end}}
+		<div class="two fields">
+			<div class="required field tw-w-full tw-min-w-0">
+				<label>{{ctx.Locale.Tr "cloud_runner.config.pool_name"}}</label>
+				<input type="text" name="name" value="{{$pool.Name}}" maxlength="100" required>
+			</div>
+			<div class="required field tw-w-full tw-min-w-0">
+				<label for="cloud-pool-account">{{ctx.Locale.Tr "cloud_runner.config.account"}}</label>
+				<div class="native-select">
+					<select class="tw-w-full tw-min-w-0" id="cloud-pool-account" name="account_id" required>
+						<option value="">{{ctx.Locale.Tr "cloud_runner.config.choose_account"}}</option>
+						{{range .Accounts}}
+							<option value="{{.ID}}" {{if eq .ID $pool.AccountID}}selected{{end}}>
+								{{.Name}} · {{ctx.Locale.Tr (print "cloud_runner.config." .Provider)}}{{if not .Enabled}} · {{ctx.Locale.Tr "disabled"}}{{end}}
+							</option>
+						{{end}}
+					</select>
+				</div>
+			</div>
+		</div>
+		<div class="two fields">
+			<div class="required field tw-w-full tw-min-w-0">
+				<label>{{ctx.Locale.Tr "cloud_runner.config.label"}}</label>
+				<input type="text" name="label" value="{{$pool.Label}}" maxlength="128" placeholder="cloud-linux-x64-01" spellcheck="false" required aria-describedby="cloud-label-help">
+				<p class="help" id="cloud-label-help">{{ctx.Locale.Tr "cloud_runner.config.label_help"}}</p>
+			</div>
+			<div class="field tw-w-full tw-min-w-0">
+				<label>{{ctx.Locale.Tr "cloud_runner.config.billing_group"}}</label>
+				<input type="text" name="billing_group" value="{{$pool.BillingGroup}}" maxlength="128" placeholder="cloud-linux-x64" spellcheck="false" aria-describedby="cloud-group-help cloud-label-help">
+				<p class="help" id="cloud-group-help">
+					{{ctx.Locale.Tr "cloud_runner.config.billing_group_help"}}
+					<a href="{{AppSubUrl}}/-/prices">{{ctx.Locale.Tr "cloud_runner.config.public_prices"}}</a>
+				</p>
+			</div>
+		</div>
+
+		<h4 class="ui dividing header">{{ctx.Locale.Tr "cloud_runner.config.compute"}}</h4>
+		<div class="two fields">
+			<div class="required field tw-w-full tw-min-w-0">
+				<label>{{ctx.Locale.Tr "cloud_runner.config.region"}}</label>
+				<input type="text" name="region" value="{{$pool.Region}}" maxlength="63" placeholder="cn-hangzhou / ap-guangzhou" spellcheck="false" required>
+			</div>
+			<div class="required field tw-w-full tw-min-w-0">
+				<label>{{ctx.Locale.Tr "cloud_runner.config.zone"}}</label>
+				<input type="text" name="zone" value="{{$pool.Zone}}" maxlength="80" placeholder="cn-hangzhou-h / ap-guangzhou-3" spellcheck="false" required>
+			</div>
+		</div>
+		<div class="two fields">
+			<div class="required field tw-w-full tw-min-w-0">
+				<label>{{ctx.Locale.Tr "cloud_runner.config.instance_type"}}</label>
+				<input type="text" name="instance_type" value="{{$pool.InstanceType}}" maxlength="128" placeholder="ecs.c7.large / S5.MEDIUM4" spellcheck="false" required>
+			</div>
+			<div class="required field tw-w-full tw-min-w-0">
+				<label>{{ctx.Locale.Tr "cloud_runner.config.image"}}</label>
+				<input type="text" name="image" value="{{$pool.Image}}" maxlength="128" placeholder="m-… / img-…" spellcheck="false" required>
+			</div>
+		</div>
+		<p class="help">{{ctx.Locale.Tr "cloud_runner.config.image_help"}}</p>
+		<div class="required field">
+			<label>{{ctx.Locale.Tr "cloud_runner.config.job_image"}}</label>
+			<input type="text" name="job_image" value="{{$pool.JobImage}}" maxlength="512" placeholder="registry.example.org/ci/ubuntu:24.04" spellcheck="false" required aria-describedby="cloud-image-help">
+			<p class="help" id="cloud-image-help">{{ctx.Locale.Tr "cloud_runner.config.job_image_help"}}</p>
+		</div>
+
+		<h4 class="ui dividing header">{{ctx.Locale.Tr "cloud_runner.config.network"}}</h4>
+		<div class="three fields">
+			<div class="required field tw-w-full tw-min-w-0">
+				<label>VPC ID</label>
+				<input type="text" name="vpc" value="{{$pool.VPC}}" placeholder="vpc-…" spellcheck="false" required>
+			</div>
+			<div class="required field tw-w-full tw-min-w-0">
+				<label>{{ctx.Locale.Tr "cloud_runner.config.subnet"}}</label>
+				<input type="text" name="subnet" value="{{$pool.Subnet}}" placeholder="vsw-… / subnet-…" spellcheck="false" required>
+			</div>
+			<div class="required field tw-w-full tw-min-w-0">
+				<label>{{ctx.Locale.Tr "cloud_runner.config.security_group"}}</label>
+				<input type="text" name="security_group" value="{{$pool.SecurityGroup}}" placeholder="sg-…" spellcheck="false" required>
+			</div>
+		</div>
+		<div class="three fields">
+			<div class="required field tw-w-full tw-min-w-0">
+				<label>{{ctx.Locale.Tr "cloud_runner.config.disk_type"}}</label>
+				<input type="text" name="disk_type" value="{{$pool.DiskType}}" maxlength="64" placeholder="cloud_essd / CLOUD_SSD" spellcheck="false" required>
+			</div>
+			<div class="required field tw-w-full tw-min-w-0">
+				<label>{{ctx.Locale.Tr "cloud_runner.config.disk_gib"}}</label>
+				<input type="number" name="disk_gib" value="{{$pool.DiskGiB}}" min="0" max="2147483647" required>
+			</div>
+			<div class="required field tw-w-full tw-min-w-0">
+				<label>{{ctx.Locale.Tr "cloud_runner.config.bandwidth"}}</label>
+				<input type="number" name="bandwidth_mbps" value="{{$pool.BandwidthMbps}}" min="0" max="2147483647" required>
+			</div>
+		</div>
+		<p class="help">{{ctx.Locale.Tr "cloud_runner.config.network_help"}}</p>
+
+		<h4 class="ui dividing header">{{ctx.Locale.Tr "cloud_runner.config.limits"}}</h4>
+		<div class="three fields">
+			<div class="required field tw-w-full tw-min-w-0">
+				<label>{{ctx.Locale.Tr "cloud_runner.config.concurrent"}}</label>
+				<input type="number" name="max_concurrent" value="{{$pool.MaxConcurrent}}" min="1" max="2147483647" required>
+			</div>
+			<div class="required field tw-w-full tw-min-w-0">
+				<label>{{ctx.Locale.Tr "cloud_runner.config.budget"}}</label>
+				<input type="text" name="monthly_budget" inputmode="decimal" value="{{.CloudBudget}}" required aria-describedby="cloud-budget-help">
+			</div>
+			<div class="required field tw-w-full tw-min-w-0">
+				<label>{{ctx.Locale.Tr "cloud_runner.config.egress_cost"}}</label>
+				<input type="text" name="egress_cost" inputmode="decimal" value="{{.CloudEgressCost}}" required aria-describedby="cloud-egress-help">
+			</div>
+		</div>
+		<p class="help" id="cloud-budget-help">{{ctx.Locale.Tr "cloud_runner.config.budget_help"}}</p>
+		<p class="help" id="cloud-egress-help">
+			{{ctx.Locale.Tr "cloud_runner.config.egress_cost_help"}}
+			<a href="{{AppSubUrl}}/-/AdminTools/prices">{{ctx.Locale.Tr "cloud_runner.config.user_prices"}}</a>
+		</p>
+		<div class="field">
+			<div class="ui checkbox">
+				<input type="checkbox" name="allow_long" value="1" {{if $pool.AllowLong}}checked{{end}} aria-describedby="cloud-long-help">
+				<label>{{ctx.Locale.Tr "cloud_runner.config.allow_long"}}</label>
+			</div>
+			<p class="help" id="cloud-long-help">{{ctx.Locale.Tr "cloud_runner.config.long_help"}}</p>
+		</div>
+		{{if not $pool.ID}}<p class="help">{{ctx.Locale.Tr "cloud_runner.config.draft_help"}}</p>{{end}}
+		<div class="flex-text-block tw-flex-wrap">
+			<button type="submit" class="ui primary button">{{ctx.Locale.Tr "save"}}</button>
+			<a class="ui button" href="{{QueryBuild .Link "tab" "pools" "page" .CloudConfigPage}}">{{ctx.Locale.Tr "cancel"}}</a>
+		</div>
+	</form>
+</div>

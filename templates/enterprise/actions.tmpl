@@ -1,0 +1,194 @@
+{{template "enterprise/layout_head" .}}
+{{template "enterprise/actions_nav" .}}
+{{$base := print .Enterprise.Link "/actions"}}
+{{$post := .ActionReturn}}
+{{$create := ctx.Locale.Tr (printf "enterprise.actions.create_%s" .ActionKind)}}
+{{$icon := index (dict "runner_group" "octicon-server" "variable" "octicon-terminal" "secret" "octicon-key" "workflow" "octicon-workflow") .ActionKind}}
+<div class="enterprise-actions">
+	<h4 class="ui top attached header flex-left-right">
+		<span class="flex-text-inline">
+			{{ctx.Locale.Tr (printf "enterprise.actions.%s" .ActionKind)}}
+			{{if ge .Page.Paginator.Total 0}}<span class="ui small label">{{.Page.Paginator.Total}}</span>{{end}}
+		</span>
+		{{if and .CanConfigureActions (or .Shares .ActionQuery)}}
+			<button type="button" class="ui primary small button show-modal" data-modal="#new-action-share">{{svg "octicon-plus" 14}} {{$create}}</button>
+		{{end}}
+	</h4>
+	{{if .ActionsCleanup}}
+		<div class="ui attached warning message">{{ctx.Locale.Tr "enterprise.actions.cleanup"}}</div>
+	{{end}}
+	{{if or .Shares .ActionQuery}}
+		<div class="ui attached segment flex-relaxed-list">
+			{{if not .ActionsCleanup}}<span class="text grey">{{ctx.Locale.Tr (printf "enterprise.actions.%s_hint" .ActionKind)}}</span>{{end}}
+			<form class="ui form ignore-dirty flex-text-block" role="search" action="{{$base}}">
+				<input type="hidden" name="kind" value="{{.ActionKind}}">
+				<div class="enterprise-share-toolbar tw-min-w-0">{{template "shared/search/combo" dict "Value" .ActionQuery "Placeholder" (ctx.Locale.Tr "enterprise.actions.search")}}</div>
+				{{if .ActionQuery}}<a class="flex-text-inline muted" href="{{$base}}?kind={{.ActionKind}}">{{svg "octicon-x" 14}} {{ctx.Locale.Tr "filter.clear"}}</a>{{end}}
+			</form>
+		</div>
+	{{end}}
+	{{range .Shares}}
+		{{$remove := ctx.Locale.Tr (printf "enterprise.actions.delete_%s" .Kind)}}
+		{{$canRotate := and $.CanConfigureActions (ne .Kind "workflow") (or (not .Disabled) (ne .Kind "runner_group"))}}
+		<div class="ui attached segment flex-relaxed-list" id="action-share-{{.ID}}">
+			<div class="flex-left-right">
+				<div class="flex-text-block tw-flex-wrap">
+					{{svg $icon}}
+					{{if eq .Kind "workflow"}}
+						<a class="tw-break-anywhere" href="{{AppSubUrl}}/{{.Name}}"><strong>{{.Name}}</strong></a>
+					{{else}}
+						<strong class="tw-break-anywhere">{{.Name}}</strong>
+					{{end}}
+					{{if or $.ActionsCleanup .Disabled}}<span class="ui label">{{ctx.Locale.Tr "disabled"}}</span>{{else}}<span class="ui green basic label">{{ctx.Locale.Tr "enabled"}}</span>{{end}}
+				</div>
+				<form class="ui form flex-text-block tw-flex-wrap enterprise-share-controls" method="post" action="{{$post}}">
+					<input type="hidden" name="kind" value="{{.Kind}}">
+					<input type="hidden" name="share_id" value="{{.ID}}">
+					{{if $.CanConfigureActions}}
+						<button type="button" class="ui small button show-modal" data-modal="#edit-share-{{.ID}}">{{ctx.Locale.Tr "enterprise.actions.scope"}}</button>
+						{{if $canRotate}}
+							<button type="button" class="ui small button show-modal" data-modal="#rotate-share-{{.ID}}">
+								{{if eq .Kind "runner_group"}}
+									{{ctx.Locale.Tr (Iif .RunnerTotal "enterprise.actions.issue_token" "enterprise.actions.connect_runner")}}
+								{{else}}
+									{{ctx.Locale.Tr "enterprise.actions.replace"}}
+								{{end}}
+							</button>
+						{{end}}
+					{{end}}
+					{{if and (not $.ActionsCleanup) (not .Disabled)}}
+						<button type="submit" class="ui small button" name="operation" value="disable">{{ctx.Locale.Tr "enterprise.actions.disable"}}</button>
+					{{else if $.CanConfigureActions}}
+						<button type="submit" class="ui small button" name="operation" value="enable">{{ctx.Locale.Tr "enterprise.actions.enable"}}</button>
+					{{end}}
+					{{if not .RunnerTotal}}
+						<button type="button" class="ui small basic red button show-modal" data-modal="#remove-share-{{.ID}}">{{$remove}}</button>
+					{{end}}
+				</form>
+			</div>
+			{{template "enterprise/actions_grants" .}}
+			{{if eq .Kind "runner_group"}}{{template "enterprise/actions_runners" dict "Share" . "Post" $post}}{{end}}
+		</div>
+		{{if not .RunnerTotal}}
+			<dialog class="modal-dialog enterprise-share-dialog" id="remove-share-{{.ID}}">
+				<div class="header tw-break-anywhere">
+					{{$remove}} · {{.Name}}
+					<button type="button" class="close-modal"></button>
+				</div>
+				<form class="ui form" method="post" action="{{$post}}">
+					<input type="hidden" name="kind" value="{{.Kind}}">
+					<input type="hidden" name="share_id" value="{{.ID}}">
+					<input type="hidden" name="operation" value="delete">
+					<div class="content">{{if eq .Kind "workflow"}}{{ctx.Locale.Tr "enterprise.actions.unshare_note"}}{{else}}{{ctx.Locale.Tr "enterprise.actions.delete_note"}}{{end}}</div>
+					{{template "enterprise/actions_confirm_delete" $remove}}
+				</form>
+			</dialog>
+		{{end}}
+		{{if $.CanConfigureActions}}
+			<dialog class="modal-dialog enterprise-share-dialog" id="edit-share-{{.ID}}">
+				<div class="header tw-break-anywhere">
+					{{ctx.Locale.Tr "enterprise.actions.scope"}} · {{.Name}}
+					<button type="button" class="close-modal"></button>
+				</div>
+				<form class="ui form" method="post" action="{{$post}}">
+					<input type="hidden" name="kind" value="{{.Kind}}">
+					<input type="hidden" name="share_id" value="{{.ID}}">
+					<input type="hidden" name="operation" value="scope">
+					<div class="content">
+						{{template "enterprise/actions_targets" .}}
+						{{if eq .Kind "secret"}}
+							<div class="required field">
+								<label>{{ctx.Locale.Tr "enterprise.actions.new_secret"}}</label>
+								<textarea name="value" required rows="3" autocomplete="off" spellcheck="false" autocapitalize="none"></textarea>
+								<p class="help">{{ctx.Locale.Tr "enterprise.actions.secret_hint"}}</p>
+							</div>
+						{{end}}
+					</div>
+					{{template "base/modal_actions_confirm" (dict "ModalButtonTypes" "confirm" "ModalButtonOkText" (ctx.Locale.Tr "enterprise.actions.save_access"))}}
+				</form>
+			</dialog>
+			{{if $canRotate}}
+				<dialog class="modal-dialog enterprise-share-dialog" id="rotate-share-{{.ID}}">
+					<div class="header tw-break-anywhere">
+						{{if eq .Kind "runner_group"}}{{ctx.Locale.Tr "enterprise.actions.issue_token"}}{{else}}{{ctx.Locale.Tr "enterprise.actions.replace"}}{{end}} · {{.Name}}
+						<button type="button" class="close-modal"></button>
+					</div>
+					<form class="ui form" method="post" action="{{$post}}">
+						<input type="hidden" name="kind" value="{{.Kind}}">
+						<input type="hidden" name="share_id" value="{{.ID}}">
+						<input type="hidden" name="operation" value="rotate">
+						<div class="content">
+							{{if eq .Kind "runner_group"}}
+								{{ctx.Locale.Tr "enterprise.actions.rotate_note"}}
+							{{else}}
+								<div class="required field">
+									<label>{{ctx.Locale.Tr "enterprise.actions.replace"}}</label>
+									<textarea name="value" required rows="4" autocomplete="off" spellcheck="false" autocapitalize="none"></textarea>
+								</div>
+							{{end}}
+						</div>
+						{{template "base/modal_actions_confirm" (dict "ModalButtonTypes" "confirm" "ModalButtonOkText" (ctx.Locale.Tr (Iif (eq .Kind "runner_group") "enterprise.actions.issue_token" "enterprise.actions.replace")))}}
+					</form>
+				</dialog>
+			{{end}}
+		{{end}}
+	{{else}}
+		<div class="ui attached segment">
+			<div class="empty-placeholder tw-gap-3">
+				{{if .ActionQuery}}
+					{{svg "octicon-search" 32 "tw-text-text-light-2"}}
+					<span>{{ctx.Locale.Tr "search.no_results"}}</span>
+					<a class="ui small button" href="{{$base}}?kind={{.ActionKind}}">{{ctx.Locale.Tr "filter.clear"}}</a>
+				{{else}}
+					{{svg $icon 32 "tw-text-text-light-2"}}
+					<strong>{{ctx.Locale.Tr "enterprise.actions.empty"}}</strong>
+					{{if not .ActionsCleanup}}<span class="text grey">{{ctx.Locale.Tr (printf "enterprise.actions.%s_hint" .ActionKind)}}</span>{{end}}
+					{{if .CanConfigureActions}}
+						<button type="button" class="ui primary small button show-modal" data-modal="#new-action-share">{{svg "octicon-plus" 14}} {{$create}}</button>
+					{{end}}
+				{{end}}
+			</div>
+		</div>
+	{{end}}
+</div>
+{{template "base/paginate" .}}
+{{if .CanConfigureActions}}
+	<dialog class="modal-dialog enterprise-share-dialog" id="new-action-share">
+		<div class="header">
+			{{$create}}
+			<button type="button" class="close-modal"></button>
+		</div>
+		<form class="ui form enterprise-action-form" method="post" action="{{$post}}">
+			<input type="hidden" name="kind" value="{{.ActionKind}}">
+			<input type="hidden" name="operation" value="create">
+			<div class="content">
+				{{if eq .ActionKind "workflow"}}
+					{{template "enterprise/actions_picker" dict "Workflow" true}}
+				{{else}}
+					<div class="required field">
+						<label for="action-share-name">{{ctx.Locale.Tr "name"}}</label>
+						{{if eq .ActionKind "runner_group"}}
+							<div class="ui fluid labeled input">
+								<span class="ui basic label" data-tooltip-content="{{.Enterprise.Slug}}-">{{.Enterprise.Slug}}-</span>
+								<input type="text" id="action-share-name" name="name" maxlength="{{Eval 199 "-" (len .Enterprise.Slug)}}" pattern="[^\/]+" placeholder="linux" required autofocus spellcheck="false" autocapitalize="none">
+							</div>
+							<p class="help">{{ctx.Locale.Tr "enterprise.actions.group_hint"}}</p>
+						{{else}}
+							<input type="text" id="action-share-name" name="name" maxlength="200" required autofocus pattern="[A-Za-z_][A-Za-z0-9_]*" spellcheck="false" autocapitalize="characters">
+							<p class="help">{{ctx.Locale.Tr "enterprise.actions.name_hint"}}</p>
+						{{end}}
+					</div>
+				{{end}}
+				{{if or (eq .ActionKind "variable") (eq .ActionKind "secret")}}
+					<div class="required field">
+						<label>{{ctx.Locale.Tr "value"}}</label>
+						<textarea name="value" required rows="4" autocomplete="off" spellcheck="false" autocapitalize="none"></textarea>
+					</div>
+				{{end}}
+				{{template "enterprise/actions_targets" (dict "Kind" .ActionKind "Targets" "" "MaxConcurrent" 0 "ID" 0)}}
+			</div>
+			{{template "base/modal_actions_confirm" (dict "ModalButtonTypes" "confirm" "ModalButtonOkText" $create)}}
+		</form>
+	</dialog>
+{{end}}
+{{template "enterprise/layout_footer" .}}

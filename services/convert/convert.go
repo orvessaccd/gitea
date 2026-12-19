@@ -368,6 +368,7 @@ func ToOrganization(ctx context.Context, org *organization.Organization) *api.Or
 		Website:                   org.Website,
 		Location:                  org.Location,
 		Visibility:                api.VisibilityString(org.Visibility.String()),
+		EnterpriseID:              visibleEnterpriseID(ctx, org.AsUser()),
 		RepoAdminChangeTeamAccess: org.RepoAdminChangeTeamAccess,
 	}
 }

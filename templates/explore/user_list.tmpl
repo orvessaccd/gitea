@@ -9,6 +9,8 @@
 					{{template "shared/user/name" .}}
 					{{if .Visibility.IsPrivate}}
 						<span class="ui basic tiny label">{{ctx.Locale.Tr "repo.desc.private"}}</span>
+					{{else if .Visibility.IsInternal}}
+						<span class="ui basic tiny label">{{ctx.Locale.Tr "org.settings.visibility.internal_shortname"}}</span>
 					{{end}}
 				</div>
 				<div class="item-body">

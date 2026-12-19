@@ -1,0 +1,26 @@
+<div class="grouped fields" role="radiogroup" aria-label="{{ctx.Locale.Tr "enterprise.people.repository_access"}}">
+	<label>{{ctx.Locale.Tr "enterprise.people.repository_access"}}</label>
+	<div class="field">
+		<div class="ui radio checkbox">
+			<input type="radio" id="{{.Prefix}}-read" name="mode" value="read" checked required>
+			<label for="{{.Prefix}}-read">
+				<strong>{{ctx.Locale.Tr "repo.settings.collaboration.read"}}</strong>
+				<span class="tw-text-text-light">{{ctx.Locale.Tr "enterprise.people.read_hint"}}</span>
+			</label>
+		</div>
+	</div>
+	<div class="field">
+		<div class="ui radio checkbox">
+			<input type="radio" id="{{.Prefix}}-write" name="mode" value="write" required>
+			<label for="{{.Prefix}}-write">
+				<strong>{{ctx.Locale.Tr "repo.settings.collaboration.write"}}</strong>
+				<span class="tw-text-text-light">{{ctx.Locale.Tr "enterprise.people.write_hint"}}</span>
+			</label>
+		</div>
+	</div>
+</div>
+<div class="field">
+	<label for="{{.Prefix}}-expires">{{ctx.Locale.Tr "enterprise.members.expires_on" .Zone}}</label>
+	<input type="date" id="{{.Prefix}}-expires" name="expires" min="{{.Today}}">
+	<p class="help">{{ctx.Locale.Tr "enterprise.people.no_expiry_hint"}}</p>
+</div>

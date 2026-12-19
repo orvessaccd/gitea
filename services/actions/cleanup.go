@@ -11,6 +11,7 @@ import (
 	actions_model "gitea.dev/models/actions"
 	"gitea.dev/models/db"
 	git_model "gitea.dev/models/git"
+	"gitea.dev/models/quota"
 	actions_module "gitea.dev/modules/actions"
 	"gitea.dev/modules/container"
 	"gitea.dev/modules/git"
@@ -110,23 +111,17 @@ func removeTaskLog(ctx context.Context, task *actions_model.ActionTask) {
 
 // CleanupExpiredLogs removes logs which are older than the configured retention time
 func CleanupExpiredLogs(ctx context.Context) error {
-	if setting.Actions.LogRetentionDays <= 0 {
-		return nil
-	}
-
-	olderThan := timeutil.TimeStampNow().AddDuration(-time.Duration(setting.Actions.LogRetentionDays) * 24 * time.Hour)
+	now := timeutil.TimeStampNow()
 
 	count := 0
 	for {
-		tasks, err := actions_model.FindOldTasksToExpire(ctx, olderThan, deleteLogBatchSize)
+		tasks, err := actions_model.FindOldTasksToExpire(ctx, now, deleteLogBatchSize)
 		if err != nil {
 			return fmt.Errorf("find old tasks: %w", err)
 		}
 		for _, task := range tasks {
 			removeTaskLog(ctx, task)
-			task.LogIndexes = nil // clear log indexes since it's a heavy field
-			task.LogExpired = true
-			if err := actions_model.UpdateTask(ctx, task, "log_indexes", "log_expired"); err != nil {
+			if err := actions_model.ExpireTaskLog(ctx, task); err != nil {
 				log.Error("Failed to update task %v: %v", task.ID, err)
 				// do not return error here, continue to next task
 				continue
@@ -150,9 +145,7 @@ func CleanupEphemeralRunners(ctx context.Context) error {
 		Join("INNER", "`action_task`", "`action_task`.`runner_id` = `action_runner`.`id`").
 		Where(builder.Eq{"`action_runner`.`ephemeral`": true}).
 		And(builder.NotIn("`action_task`.`status`", actions_model.StatusWaiting, actions_model.StatusRunning, actions_model.StatusBlocked, actions_model.StatusCancelling))
-	b := builder.Delete(builder.In("id", subQuery)).From("`action_runner`")
-	_, err := db.GetEngine(ctx).Exec(b)
-	return err
+	return actions_model.DeleteEphemeralRunnerBatch(ctx, subQuery)
 }
 
 // CleanupEphemeralRunnersByPickedTaskOfRepo removes all ephemeral runners that have active/finished tasks on the given repository
@@ -161,9 +154,7 @@ func CleanupEphemeralRunnersByPickedTaskOfRepo(ctx context.Context, repoID int64
 		From(builder.Select("*").From("`action_runner`"), "`action_runner`"). // mysql needs this redundant subquery
 		Join("INNER", "`action_task`", "`action_task`.`runner_id` = `action_runner`.`id`").
 		Where(builder.And(builder.Eq{"`action_runner`.`ephemeral`": true}, builder.Eq{"`action_task`.`repo_id`": repoID}))
-	b := builder.Delete(builder.In("id", subQuery)).From("`action_runner`")
-	_, err := db.GetEngine(ctx).Exec(b)
-	return err
+	return actions_model.DeleteEphemeralRunnerBatch(ctx, subQuery)
 }
 
 // DeleteRun deletes workflow run, including all logs and artifacts.
@@ -245,7 +236,14 @@ func DeleteRun(ctx context.Context, run *actions_model.ActionRun) error {
 		if err := CleanupEphemeralRunners(ctx); err != nil {
 			return err
 		}
+		ownerID, err := quota.LockRepositoryInventory(ctx, repoID)
+		if err != nil {
+			return err
+		}
 		if err := db.DeleteBeans(ctx, recordsToDelete...); err != nil {
+			return err
+		}
+		if err := quota.RefreshInventory(ctx, ownerID, 0, false, "log_bytes", "artifact_bytes"); err != nil {
 			return err
 		}
 		_, commitID, _ := getCommitStatusEventNameAndCommitID(run) // no statuses were created if this fails

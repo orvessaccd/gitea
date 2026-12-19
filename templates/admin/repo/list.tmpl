@@ -52,7 +52,9 @@
 								{{if .IsPrivate}}
 									<span class="ui basic label">{{ctx.Locale.Tr "repo.desc.private"}}</span>
 								{{else if .Owner}}
-									{{if .Owner.Visibility.IsPrivate}}
+									{{if .Owner.Visibility.IsInternal}}
+										<span class="ui basic label">{{ctx.Locale.Tr "org.settings.visibility.internal_shortname"}}</span>
+									{{else if .Owner.Visibility.IsPrivate}}
 										<span class="ui basic label">{{ctx.Locale.Tr "repo.desc.internal"}}</span>
 									{{end}}
 								{{end}}

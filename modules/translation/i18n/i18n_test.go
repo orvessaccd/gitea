@@ -86,11 +86,12 @@ func TestLocaleStoreMoreSource(t *testing.T) {
 `)
 
 	ls := NewLocaleStore()
-	assert.NoError(t, ls.AddLocaleByJSON("lang1", "Lang1", testData1, testData2))
+	assert.NoError(t, ls.AddLocaleByJSON("lang1", "Lang1", testData1, []byte(`{"b":"14","d":"15"}`), testData2))
 	lang1, _ := ls.Locale("lang1")
 	assert.Equal(t, "11", lang1.TrString("a"))
 	assert.Equal(t, "21", lang1.TrString("b"))
 	assert.Equal(t, "22", lang1.TrString("c"))
+	assert.Equal(t, "15", lang1.TrString("d"))
 }
 
 type stringerPointerReceiver struct {

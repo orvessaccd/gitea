@@ -18,6 +18,7 @@ import (
 	"time"
 
 	auth_model "gitea.dev/models/auth"
+	enterprise_model "gitea.dev/models/enterprise"
 	"gitea.dev/models/perm"
 	access_model "gitea.dev/models/perm/access"
 	repo_model "gitea.dev/models/repo"
@@ -144,7 +145,7 @@ func httpBase(ctx *context.Context, optGitService ...string) *serviceHandler {
 	canAnonymousPull := false
 	if isPull && repoExist && !setting.Service.RequireSignInViewStrict {
 		// allow anonymous pulls if owner is public and repo is public (not private)
-		if owner.Visibility == structs.VisibleTypePublic && !repo.IsPrivate {
+		if owner.Visibility == structs.VisibleTypePublic && !repo.IsPrivate && (!owner.IsOrganization() || enterprise_model.AllowOrgRequest(ctx, owner.ID, 0)) {
 			canAnonymousPull = true
 		}
 		// then check "public anonymous access" permission
@@ -270,6 +271,9 @@ func httpBase(ctx *context.Context, optGitService ...string) *serviceHandler {
 		}
 	}
 
+	if !ctx.MeterTraffic(ctx.Doer, repo.OwnerID, repo.ID, "git_http") {
+		return nil
+	}
 	var environ []string
 	if !isPull {
 		environ = repo_module.DoerPushingEnvironment(ctx.Doer, repo, isWiki)
@@ -424,11 +428,13 @@ func serviceRPC(ctx *context.Context, service string) {
 
 	// set SSH_ORIGINAL_COMMAND to allow pre-receive and post-receive hooks
 	gitCmdEnvs := prepareGitCmdEnvs(ctx, h, "SSH_ORIGINAL_COMMAND="+service)
+	gitCtx, cancel := ctx.GitTrafficContext()
+	defer cancel()
 	err := cmd.AddArguments(".").
 		WithRepo(h.getStorageRepo()).WithEnv(gitCmdEnvs).
 		WithStdinCopy(reqBody).
 		WithStdoutCopy(ctx.Resp).
-		RunWithStderr(ctx)
+		RunWithStderr(gitCtx)
 	if err != nil && !gitcmd.IsErrorCanceledOrKilled(err) && !httplib.IsClientOrNetworkError(ctx, err) {
 		log.Error("Fail to serve RPC(%s) for repo %s: %v", service, h.getStorageRepo().LogString(), err)
 	}

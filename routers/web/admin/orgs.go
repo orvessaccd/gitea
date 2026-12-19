@@ -30,7 +30,7 @@ func Organizations(ctx *context.Context) {
 		ListOptions: db.ListOptions{
 			PageSize: setting.UI.Admin.OrgPagingNum,
 		},
-		Visible: []structs.VisibleType{structs.VisibleTypePublic, structs.VisibleTypeLimited, structs.VisibleTypePrivate},
+		Visible: []structs.VisibleType{structs.VisibleTypePublic, structs.VisibleTypeLimited, structs.VisibleTypePrivate, structs.VisibleTypeInternal},
 		OrderBy: db.SearchOrderBy(sortOrder),
 	}, tplOrgs)
 }

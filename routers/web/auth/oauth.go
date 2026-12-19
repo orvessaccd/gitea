@@ -422,6 +422,8 @@ func handleOAuth2SignIn(ctx *context.Context, authSource *auth.Source, u *user_m
 			session.KeyUID:                  u.ID,
 			session.KeyUserHasTwoFactorAuth: userHasTwoFactorAuth,
 			session.KeySignInMethod:         session.SignInMethodOAuth2,
+			session.KeySignInSourceID:       authSource.ID,
+			session.KeySignInUnix:           time.Now().Unix(),
 		}); err != nil {
 			ctx.ServerErrorAuto(err)
 			return
@@ -443,7 +445,10 @@ func handleOAuth2SignIn(ctx *context.Context, authSource *auth.Source, u *user_m
 		}
 	}
 
-	handleTwoFactorRequired(ctx, u, false, map[string]any{session.KeySignInMethod: session.SignInMethodOAuth2})
+	handleTwoFactorRequired(ctx, u, false, map[string]any{
+		session.KeySignInMethod:          session.SignInMethodOAuth2,
+		session.KeyPendingSignInSourceID: authSource.ID,
+	})
 }
 
 // OAuth2UserLoginCallback attempts to handle the callback from the OAuth2 provider and if successful

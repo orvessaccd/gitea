@@ -1,0 +1,52 @@
+{{if .Scope.Global}}
+	{{template "usage/template_scope" .}}
+{{else if .Scope.Site}}
+	{{template "usage/assignment" .}}
+{{else}}
+	{{template "usage/organization_scope" .}}
+{{end}}
+<div class="usage-policy-list">
+	<h4 class="ui top attached header flex-left-right tw-flex-wrap tw-gap-2">
+		<span class="flex-text-inline">
+			{{ctx.Locale.Tr (Iif .Scope.CanEditPolicy "usage.policy.catalog" "usage.pool")}}
+			<span class="ui small label">{{CountFmt .Total}}</span>
+		</span>
+		{{template "usage/page_info" .}}
+	</h4>
+	<div class="ui attached segment">
+		<div class="flex-left-right tw-flex-wrap tw-gap-3">
+			<nav class="usage-policy-filters" aria-label="{{ctx.Locale.Tr "usage.policy.filters"}}">
+				<a class="{{if not .Category}}active{{end}}" href="{{QueryBuild .PolicyURL "q" .Keyword}}"{{if not .Category}} aria-current="page"{{end}}>{{ctx.Locale.Tr "usage.policy.all"}}</a>
+				{{range $category := .Categories}}
+					<a class="{{if eq $.Category $category}}active{{end}}" href="{{QueryBuild $.PolicyURL "category" $category "q" $.Keyword}}"{{if eq $.Category $category}} aria-current="page"{{end}}>
+						{{ctx.Locale.Tr (print "usage.policy." $category)}}
+						{{if eq $category "custom"}}<span class="ui circular small label">{{$.CustomRules}}</span>{{end}}
+					</a>
+				{{end}}
+			</nav>
+			<form class="ui form ignore-dirty usage-policy-search" method="get" role="search">
+				{{template "usage/inputs" .}}
+				{{if .Scope.Child}}<input type="hidden" name="org" value="{{.Scope.Child}}">{{end}}
+				{{if and .OrgPicker (gt .OrgPicker.Current 1)}}<input type="hidden" name="org_page" value="{{.OrgPicker.Current}}">{{end}}
+				{{if .Plan}}<input type="hidden" name="plan" value="{{.Plan}}">{{end}}
+				{{range $key, $values := .PolicyOrigin}}<input type="hidden" name="{{$key}}" value="{{index $values 0}}">{{end}}
+				{{if .Category}}<input type="hidden" name="category" value="{{.Category}}">{{end}}
+				{{template "shared/search/combo" dict "Value" .Keyword "Placeholder" (ctx.Locale.Tr "usage.policy.search")}}
+			</form>
+		</div>
+		{{if .Keyword}}
+			<a class="flex-text-inline tw-mt-2" href="{{QueryBuild .PolicyURL "category" .Category}}">{{svg "octicon-x" 14}}{{ctx.Locale.Tr "filter.clear"}}</a>
+		{{end}}
+	</div>
+	{{if not .Total}}
+		<div class="ui attached segment tw-text-center">
+			<p class="muted">{{ctx.Locale.Tr "usage.policy.no_match"}}</p>
+			{{if .Filtered}}<a href="{{.PolicyURL}}">{{ctx.Locale.Tr "usage.policy.reset_filter"}}</a>{{end}}
+		</div>
+	{{else if not .Scope.CanEditPolicy}}
+		{{template "usage/summary" dict "Rows" .Pool "URL" (print .Enterprise.Link "/usage")}}
+	{{else}}
+		{{template "usage/limit_list" .}}
+		{{template "usage/limit_editor" .}}
+	{{end}}
+</div>

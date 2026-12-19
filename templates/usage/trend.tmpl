@@ -1,0 +1,50 @@
+<div class="ui attached segment{{if .Ranked}} usage-trends{{end}}">
+	{{if not .RankingOnly}}
+		<div class="tw-min-w-0">
+			{{if .Trend}}
+				{{$label := ctx.Locale.Tr (Iif .Monthly "usage.daily" "usage.daily_change")}}
+				<div class="flex-left-right tw-flex-wrap">
+					<strong>{{$label}}</strong>
+					<span class="text small muted">{{.Unit}}</span>
+				</div>
+				<div class="tw-relative tw-h-48 tw-mt-2" data-global-init="initUsageChart" data-label="{{$label}} ({{.Unit}})" data-days="{{JsonUtils.EncodeToString .Trend}}"></div>
+			{{else}}
+				<p class="text muted">{{ctx.Locale.Tr "usage.no_trend"}}</p>
+			{{end}}
+		</div>
+	{{end}}
+	{{if .Ranked}}
+		<div class="tw-min-w-0" data-usage-ranking aria-live="polite"{{if .RankingPager}} data-global-init="initUsageRanking" data-url="{{QueryBuild .Scope.URL "tab" "summary" "resource" .Resource "month" .Month "group" .Group}}"{{end}}>
+			<div class="usage-ranking">
+				<table class="ui very basic compact table unstackable">
+					<thead>
+						<tr>
+							<th>{{ctx.Locale.Tr (print "usage.group." .Group)}}{{if .RankingPager}} ({{.RankingPager.Paginator.Total}}){{end}}</th>
+							<th class="right aligned">{{ctx.Locale.Tr (Iif .Monthly "usage.used" "usage.change")}}</th>
+						</tr>
+					</thead>
+					<tbody>
+						{{range .Ranked}}
+							<tr>
+								<td class="tw-break-anywhere">
+									{{if ne $.Group "day"}}<span class="tw-text-light-2 tw-mr-1">{{.Rank}}.</span>{{end}}
+									{{if or .ID (and (eq $.Group "source") .Label)}}
+										{{- $key := Iif (eq $.Group "owner") "origin" $.Group -}}
+										{{- $value := Iif (eq $.Group "source") .Label (print .ID) -}}
+										<a href="{{QueryBuild $.Scope.URL "tab" "events" "resource" $.Resource "month" $.Month "group" $.Group $key $value}}">{{.Display}}</a>
+									{{else}}
+										{{.Display}}
+									{{end}}
+								</td>
+								<td class="right aligned tw-break-anywhere">{{.Value}}</td>
+							</tr>
+						{{end}}
+					</tbody>
+				</table>
+			</div>
+			{{if .RankingPager}}
+				{{template "base/paginate" dict "Page" .RankingPager "Link" .Scope.Link}}
+			{{end}}
+		</div>
+	{{end}}
+</div>

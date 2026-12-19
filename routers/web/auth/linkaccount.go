@@ -161,7 +161,7 @@ func oauth2LinkAccount(ctx *context.Context, u *user_model.User, linkAccountData
 			return
 		}
 
-		handleSignIn(ctx, u, remember)
+		handleSignIn(ctx, u, remember, signInProof{sourceID: linkAccountData.AuthSourceID})
 		return
 	}
 
@@ -171,8 +171,9 @@ func oauth2LinkAccount(ctx *context.Context, u *user_model.User, linkAccountData
 	}
 
 	handleTwoFactorRequired(ctx, u, remember, map[string]any{
-		"linkAccount":           true,
-		session.KeySignInMethod: session.SignInMethodOAuth2,
+		"linkAccount":                    true,
+		session.KeySignInMethod:          session.SignInMethodOAuth2,
+		session.KeyPendingSignInSourceID: linkAccountData.AuthSourceID,
 	})
 }
 
@@ -261,7 +262,7 @@ func LinkAccountPostRegister(ctx *context.Context) {
 		return
 	}
 
-	handleSignIn(ctx, u, false)
+	handleSignIn(ctx, u, false, signInProof{sourceID: linkAccountData.AuthSourceID})
 }
 
 func completePendingLinks(ctx *context.Context, user *user_model.User) error {

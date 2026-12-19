@@ -1,0 +1,137 @@
+{{if .PageIsAdminEnterprises}}
+	{{template "admin/layout_head" (dict "pageClass" "admin organizations")}}
+	<div class="admin-setting-content">
+{{else}}
+	{{template "enterprise/layout_head" .}}
+{{end}}
+{{$hasFilters := or .ActorFilter .AuditFilter.Action .AuditFilter.Result .EnterpriseFilter .FromDate .ThroughDate}}
+{{$filtered := or $hasFilters .AuditFilter.Keyword}}
+<div class="enterprise-audit">
+	<h4 class="ui top attached header flex-left-right">
+		<span class="flex-text-inline tw-flex-wrap">
+			{{if .PageIsAdminEnterprises}}
+				<a href="{{AppSubUrl}}/-/AdminTools/enterprises">{{ctx.Locale.Tr "enterprise.title"}}</a> / {{ctx.Locale.Tr "enterprise.nav.audit"}}
+			{{else}}
+				{{ctx.Locale.Tr "audit.title"}}
+			{{end}}
+			{{if .Page}}<span class="ui small label">{{CountFmt .Page.Paginator.Total}}</span>{{end}}
+		</span>
+		{{if .Page}}
+			<a class="ui basic small button" href="{{.AuditBase}}/export{{if .Page.GetParams}}?{{.Page.GetParams}}{{end}}">
+				{{svg "octicon-download"}} {{ctx.Locale.Tr "audit.export"}}
+			</a>
+		{{end}}
+	</h4>
+	<div class="ui attached segment">
+		<form class="ui small form ignore-dirty flex-relaxed-list" role="search" action="{{.AuditBase}}">
+			<details {{if $hasFilters}}open{{end}}>
+				<summary>{{ctx.Locale.Tr "enterprise.audit.more_filters"}}</summary>
+				<div class="enterprise-audit-fields tw-mt-3">
+					<div class="field">
+						<label for="audit-actor">{{ctx.Locale.Tr "audit.actor"}}</label>
+						<input type="text" id="audit-actor" name="actor" value="{{.ActorFilter}}" placeholder="{{ctx.Locale.Tr "username"}}" spellcheck="false">
+					</div>
+					<div class="field">
+						<label for="audit-action">{{ctx.Locale.Tr "audit.action"}}</label>
+						<input type="text" id="audit-action" name="action" value="{{.AuditFilter.Action}}" placeholder="{{ctx.Locale.Tr "enterprise.audit.action_hint"}}" spellcheck="false">
+					</div>
+					<div class="field">
+						<label for="audit-result">{{ctx.Locale.Tr "enterprise.audit.result"}}</label>
+						<select class="ui selection dropdown" name="result" id="audit-result">
+							<option value="">{{ctx.Locale.Tr "enterprise.audit.any"}}</option>
+							<option value="success" {{if eq .AuditFilter.Result "success"}}selected{{end}}>{{ctx.Locale.Tr "enterprise.audit.success"}}</option>
+							<option value="denied" {{if eq .AuditFilter.Result "denied"}}selected{{end}}>{{ctx.Locale.Tr "enterprise.audit.denied"}}</option>
+							<option value="failure" {{if eq .AuditFilter.Result "failure"}}selected{{end}}>{{ctx.Locale.Tr "enterprise.audit.failure"}}</option>
+						</select>
+					</div>
+				</div>
+				<div class="enterprise-audit-fields tw-mt-3">
+					<div class="field {{if .AuditRangeError}}error{{end}}">
+						<label for="audit-from">{{ctx.Locale.Tr "enterprise.audit.from"}}</label>
+						<input type="date" id="audit-from" name="from" value="{{.FromDate}}">
+						<p class="help">{{ctx.Locale.Tr "enterprise.audit.zone" .AuditZone}}</p>
+					</div>
+					<div class="field {{if .AuditRangeError}}error{{end}}">
+						<label for="audit-through">{{ctx.Locale.Tr "enterprise.audit.through"}}</label>
+						<input type="date" id="audit-through" name="through" value="{{.ThroughDate}}" {{if .AuditRangeError}}aria-invalid="true" aria-describedby="audit-date-error"{{end}}>
+						{{if .AuditRangeError}}<p class="tw-text-red" id="audit-date-error" role="alert">{{ctx.Locale.Tr "enterprise.audit.invalid_range"}}</p>{{end}}
+					</div>
+					{{if .PageIsAdminEnterprises}}
+						<div class="field">
+							<label for="audit-enterprise">{{ctx.Locale.Tr "enterprise.admin.id"}}</label>
+							<input type="number" min="0" name="enterprise_id" id="audit-enterprise" value="{{.EnterpriseFilter}}">
+							<p class="help">{{ctx.Locale.Tr "enterprise.admin.id_hint"}}</p>
+						</div>
+					{{end}}
+				</div>
+			</details>
+			<div class="flex-text-block">
+				<div class="tw-flex-1 tw-min-w-0">{{template "shared/search/combo" dict "Value" .AuditFilter.Keyword "Placeholder" (ctx.Locale.Tr "enterprise.audit.search") "Tooltip" (ctx.Locale.Tr "filter_title")}}</div>
+				{{if $filtered}}<a class="muted flex-text-inline" href="{{.AuditBase}}">{{svg "octicon-x" 14}} {{ctx.Locale.Tr "filter.clear"}}</a>{{end}}
+			</div>
+		</form>
+	</div>
+	{{if .Page}}
+		{{$query := print .AuditBase "?" .Page.GetParams}}
+		<div class="ui attached segment">
+			<div class="flex-divided-list items-with-main">
+				{{range .AuditEvents}}
+					<div class="item">
+						<div class="item-leading tw-pt-0.5">
+							{{if eq .Result "success"}}{{svg "octicon-check-circle" 18 "tw-text-green"}}{{else if eq .Result "denied"}}{{svg "octicon-circle-slash" 18 "tw-text-orange"}}{{else}}{{svg "octicon-stop" 18 "tw-text-red"}}{{end}}
+						</div>
+						<div class="item-main">
+							<div class="item-header">
+								<div class="item-title">
+									<a href="{{QueryBuild $query "action" .Action}}" data-tooltip-content="{{ctx.Locale.Tr "enterprise.audit.action_filter"}}"><code class="tw-break-anywhere">{{.Action}}</code></a>
+									<span class="ui basic small label">{{ctx.Locale.Tr (printf "enterprise.audit.%s" .Result)}}</span>
+								</div>
+								<div class="item-body">{{DateUtils.FullTime .CreatedUnix}}</div>
+							</div>
+							<div class="item-body">
+								{{if not .ActorID}}
+									{{ctx.Locale.Tr "enterprise.audit.system"}}
+								{{else if index $.AuditActors .ActorID}}
+									{{with index $.AuditActors .ActorID}}<a class="muted flex-text-inline" href="{{.HomeLink}}">{{ctx.AvatarUtils.Avatar . 18}} {{.Name}}</a>{{end}}
+								{{else}}
+									{{ctx.Locale.Tr "audit.deleted.actor"}} #{{.ActorID}}
+								{{end}}
+								{{if $.PageIsAdminEnterprises}}
+									· <a class="muted" href="{{QueryBuild $query "enterprise_id" (printf "%d" .EnterpriseID)}}">{{if .EnterpriseID}}{{ctx.Locale.Tr "enterprise.title"}} #{{.EnterpriseID}}{{else}}{{ctx.Locale.Tr "enterprise.admin.site"}}{{end}}</a>
+								{{end}}
+							</div>
+							{{if .Detail}}
+								{{if gt (len .Detail) 160}}
+									<details>
+										<summary class="text grey">{{ctx.Locale.Tr "audit.details"}}</summary>
+										<div class="tw-break-anywhere tw-whitespace-pre-wrap tw-mt-1">{{.Detail}}</div>
+									</details>
+								{{else}}
+									<div class="tw-break-anywhere">{{.Detail}}</div>
+								{{end}}
+							{{end}}
+						</div>
+					</div>
+				{{else}}
+					<div class="empty-placeholder tw-gap-3">
+						{{if $filtered}}
+							{{svg "octicon-search" 32 "tw-text-text-light-2"}}
+							<span>{{ctx.Locale.Tr "audit.no_events"}}</span>
+							<a class="ui small button" href="{{.AuditBase}}">{{ctx.Locale.Tr "filter.clear"}}</a>
+						{{else}}
+							{{svg "octicon-history" 32 "tw-text-text-light-2"}}
+							<span>{{ctx.Locale.Tr "enterprise.audit.empty"}}</span>
+						{{end}}
+					</div>
+				{{end}}
+			</div>
+		</div>
+		{{template "base/paginate" .}}
+	{{end}}
+</div>
+{{if .PageIsAdminEnterprises}}
+	</div>
+	{{template "admin/layout_footer" .}}
+{{else}}
+	{{template "enterprise/layout_footer" .}}
+{{end}}

@@ -12,6 +12,7 @@ import (
 	"path"
 
 	"gitea.dev/models/db"
+	"gitea.dev/models/quota"
 	"gitea.dev/modules/httplib"
 	"gitea.dev/modules/log"
 	"gitea.dev/modules/setting"
@@ -199,7 +200,7 @@ func DeleteAttachments(ctx context.Context, attachments []*Attachment, remove bo
 		ids = append(ids, a.ID)
 	}
 
-	cnt, err := db.GetEngine(ctx).In("id", ids).NoAutoCondition().Delete(attachments[0])
+	cnt, err := deleteAttachmentRows(ctx, builder.In("id", ids))
 	if err != nil {
 		return 0, err
 	}
@@ -259,9 +260,28 @@ func UpdateAttachment(ctx context.Context, atta *Attachment) error {
 	return err
 }
 
+func deleteAttachmentRows(ctx context.Context, cond builder.Cond) (int64, error) {
+	var count int64
+	err := quota.MutateRepositoryInventory(ctx, builder.Select("repo_id").From("attachment").Where(cond), func(ctx context.Context) (quota.Event, error) {
+		origin := quota.Event{Source: "attachment:delete"}
+		var rows []Attachment
+		if err := db.GetEngine(ctx).Cols("id", "repo_id", "release_id").Where(cond).Limit(2).Find(&rows); err != nil {
+			return origin, err
+		}
+		var err error
+		count, err = db.GetEngine(ctx).Where(cond).Delete(new(Attachment))
+		if count == 1 && len(rows) == 1 {
+			origin.RepoID, origin.ObjectID = rows[0].RepoID, rows[0].ID
+			origin.ObjectKind = util.Iif(rows[0].ReleaseID != 0, "release_attachment", "attachment")
+		}
+		return origin, err
+	}, false, "attachment_bytes", "release_bytes", "attachment_count", "release_count")
+	return count, err
+}
+
 // DeleteAttachmentsByRelease deletes all attachments associated with the given release.
 func DeleteAttachmentsByRelease(ctx context.Context, releaseID int64) error {
-	_, err := db.GetEngine(ctx).Where("release_id = ?", releaseID).Delete(&Attachment{})
+	_, err := deleteAttachmentRows(ctx, builder.Eq{"release_id": releaseID})
 	return err
 }
 
@@ -276,6 +296,6 @@ func CountOrphanedAttachments(ctx context.Context) (int64, error) {
 }
 
 func DeleteOrphanedAttachments(ctx context.Context) error {
-	_, err := db.GetEngine(ctx).Where(sqlOrphanedAttachmentsWhereCond()).Delete(new(Attachment))
+	_, err := deleteAttachmentRows(ctx, builder.Expr(sqlOrphanedAttachmentsWhereCond()))
 	return err
 }

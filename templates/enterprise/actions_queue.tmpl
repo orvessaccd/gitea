@@ -1,0 +1,12 @@
+{{template "enterprise/layout_head" .}}
+{{template "enterprise/actions_nav" .}}
+<div class="enterprise-queue">
+	<div class="flex-left-right tw-mb-3">
+		<span class="text grey">{{ctx.Locale.Tr "enterprise.actions.queue_hint"}}</span>
+		{{if or .JobQueueFilterOwnerID .JobQueueFilterRepoID .JobQueueFilterStatus}}
+			<a class="muted flex-text-inline" href="{{.Enterprise.Link}}/actions/queue">{{svg "octicon-x" 14}} {{ctx.Locale.Tr "filter.clear"}}</a>
+		{{end}}
+	</div>
+	{{template "shared/actions/job_queue_list" .}}
+</div>
+{{template "enterprise/layout_footer" .}}

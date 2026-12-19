@@ -1,0 +1,96 @@
+{{template "admin/cloud/config_status" .}}
+{{if and .CloudPool .Accounts}}
+	{{template "admin/cloud/pool_form" .}}
+{{else if or .CloudNeedsAccount .CloudPool}}
+	<div class="ui segment empty-placeholder">
+		{{svg "octicon-key" 40 "tw-text-text-light-2"}}
+		<h3>{{ctx.Locale.Tr "cloud_runner.config.account_first"}}</h3>
+		<p>{{ctx.Locale.Tr "cloud_runner.config.accounts_intro"}}</p>
+		<a class="ui primary button" href="{{QueryBuild .Link "tab" "accounts" "new" 1}}">{{svg "octicon-plus"}} {{ctx.Locale.Tr "cloud_runner.config.create_accounts"}}</a>
+	</div>
+{{else}}
+	{{$new := QueryBuild .Link "tab" "pools" "new" 1}}
+	<h4 class="ui top attached header flex-left-right tw-flex-wrap tw-gap-2">
+		<span class="flex-text-block">{{ctx.Locale.Tr "cloud_runner.tab.pools"}} <span class="ui small label">{{.CloudConfigTotal}}</span></span>
+		<div class="flex-text-block tw-flex-wrap tw-gap-2">
+			<a class="ui small basic button" href="{{AppSubUrl}}/-/prices">{{ctx.Locale.Tr "cloud_runner.config.public_prices"}}</a>
+			{{if .CloudConfigTotal}}
+				<a class="ui primary small button" href="{{$new}}">{{svg "octicon-plus"}} {{ctx.Locale.Tr "cloud_runner.config.create_pools"}}</a>
+			{{end}}
+		</div>
+	</h4>
+	<div class="ui bottom attached segment">
+		{{if .Pools}}
+			<div class="flex-divided-list items-with-main">
+				{{range .Pools}}
+					{{$accountOn := and .Account .Account.Enabled}}
+					<div class="item tw-flex-wrap">
+						<div class="item-main">
+							<div class="item-title">
+								<a href="{{QueryBuild $.Link "tab" "pools" "edit" .ID "page" $.CloudConfigPage}}">{{.Name}}</a>
+								<code class="tw-break-anywhere">{{.Label}}</code>
+								{{if and .Enabled $accountOn}}
+									<span class="ui small basic green label">{{ctx.Locale.Tr "enabled"}}</span>
+								{{else if .Enabled}}
+									<span class="ui small basic orange label">{{ctx.Locale.Tr "usage.inactive"}}</span>
+								{{else}}
+									<span class="ui small label">{{ctx.Locale.Tr "disabled"}}</span>
+								{{end}}
+								{{if .AllowLong}}<span class="ui small basic label">{{ctx.Locale.Tr "cloud_runner.config.long"}}</span>{{end}}
+							</div>
+							<div class="item-body">
+								<span>
+									{{ctx.Locale.Tr "cloud_runner.config.group"}} <code class="tw-break-anywhere">runs-on: "{{.Group}}"</code>
+									<button type="button" class="btn interact-fg tw-p-1" data-clipboard-text="runs-on: &quot;{{.Group}}&quot;" aria-label="{{ctx.Locale.Tr "copy"}}" data-tooltip-content="{{ctx.Locale.Tr "copy"}}">{{svg "octicon-copy" 14}}</button>
+								</span>
+								{{if .Account}}<span>{{.Account.Name}}</span>{{end}}
+								<span>{{.Region}} · {{.Zone}}</span>
+								<span>{{.InstanceType}}</span>
+							</div>
+							<div class="item-body">
+								{{if .HourlyMicros}}<span>{{ctx.Locale.Tr "cloud_runner.config.hourly_cost" .HourlyCost}}</span>{{end}}
+								{{if and .AllowLong .LongHourlyMicros}}<span>{{ctx.Locale.Tr "cloud_runner.config.long_cost" .LongHourlyCost}}</span>{{end}}
+								{{if .EgressCostMicros}}
+									<span>{{ctx.Locale.Tr "cloud_runner.config.egress_rate" .EgressCost}}</span>
+								{{else}}
+									<span>{{ctx.Locale.Tr "cloud_runner.config.egress_unset"}}</span>
+								{{end}}
+							</div>
+							<div class="item-body">
+								<span>{{ctx.Locale.Tr "cloud_runner.config.running" .Active .MaxConcurrent}}</span>
+								<span>{{ctx.Locale.Tr "cloud_runner.config.accrued" .Currency .Accrued}}</span>
+								{{if ne .Reserved "0"}}<span>{{ctx.Locale.Tr "cloud_runner.config.reserved" .Currency .Reserved}}</span>{{end}}
+								{{if .MonthlyBudgetMicros}}
+									<span>{{ctx.Locale.Tr "cloud_runner.config.budget_limit" .Currency .Budget}}</span>
+								{{else}}
+									<span>{{ctx.Locale.Tr "cloud_runner.config.unlimited"}}</span>
+								{{end}}
+							</div>
+							{{if or (not .Priced) (not $accountOn)}}
+								<div class="item-body">
+									{{if not .Priced}}
+										<a class="flex-text-inline" href="{{QueryBuild $.Link "tab" "pricing" "pool" .ID}}">{{svg "octicon-alert" 14}} {{ctx.Locale.Tr "cloud_runner.config.needs_price"}}</a>
+									{{end}}
+									{{if not $accountOn}}
+										<a class="flex-text-inline" href="{{QueryBuild $.Link "tab" "accounts"}}">{{svg "octicon-key" 14}} {{ctx.Locale.Tr "cloud_runner.config.account_off"}}</a>
+									{{end}}
+								</div>
+							{{end}}
+						</div>
+						{{template "admin/cloud/config_actions" dict "Root" $ "Row" . "Ready" (and .Priced $accountOn)}}
+					</div>
+				{{end}}
+			</div>
+		{{else if .CloudConfigTotal}}
+			<a href="{{QueryBuild .Link "tab" "pools"}}">{{ctx.Locale.Tr "cloud_runner.config.first_page"}}</a>
+		{{else}}
+			<div class="empty-placeholder">
+				{{svg "octicon-server" 40 "tw-text-text-light-2"}}
+				<h3>{{ctx.Locale.Tr "cloud_runner.config.no_pools"}}</h3>
+				<p>{{ctx.Locale.Tr "cloud_runner.config.pools_intro"}}</p>
+				<a class="ui primary button" href="{{$new}}">{{svg "octicon-plus"}} {{ctx.Locale.Tr "cloud_runner.config.create_pools"}}</a>
+			</div>
+		{{end}}
+	</div>
+	{{template "admin/cloud/config_footer" .}}
+{{end}}

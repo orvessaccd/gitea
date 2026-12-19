@@ -1,0 +1,25 @@
+<dialog class="modal-dialog" id="enterprise-invite">
+	<div class="header">
+		{{if .CanManageEnterprise}}{{ctx.Locale.Tr "enterprise.members.invite"}}{{else}}{{ctx.Locale.Tr "enterprise.members.nominate"}}{{end}}
+		<button type="button" class="close-modal"></button>
+	</div>
+	<form class="ui form form-fetch-action" method="post" action="{{.Enterprise.Link}}/members/invite">
+		<div class="content">
+			<p class="flex-text-block tw-break-anywhere">{{template "enterprise/avatar" .Enterprise}} {{.Enterprise.Name}}</p>
+			<div class="required field">
+				<label for="usernames">{{ctx.Locale.Tr "enterprise.members.usernames"}}</label>
+				<textarea name="usernames" id="usernames" rows="3" maxlength="16384" autocomplete="off" required></textarea>
+				<p class="help">{{ctx.Locale.Tr "enterprise.members.invite_hint"}}</p>
+			</div>
+			{{if .OwnsEnterprise}}
+				{{template "enterprise/members_roles" dict "Roles" .AssignableRoles "Prefix" "invite-role"}}
+			{{else if .CanManageEnterprise}}
+				<p>{{ctx.Locale.Tr "enterprise.people.invited_as_member"}}</p>
+			{{else}}
+				<p>{{ctx.Locale.Tr "enterprise.people.nomination_scope"}}</p>
+			{{end}}
+		</div>
+		{{$action := Iif .CanManageEnterprise "enterprise.members.send" "enterprise.members.nominate"}}
+		{{template "base/modal_actions_confirm" dict "ModalButtonTypes" "confirm" "ModalButtonOkText" (ctx.Locale.Tr $action)}}
+	</form>
+</dialog>

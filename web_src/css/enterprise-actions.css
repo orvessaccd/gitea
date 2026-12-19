@@ -1,0 +1,59 @@
+.modal-dialog.enterprise-share-dialog {
+  width: min(42rem, 90vw);
+  min-width: 0;
+}
+
+.enterprise-action-picker .js-choices.ui.segment {
+  margin: 0;
+  padding: .75rem;
+}
+
+.enterprise-action-picker .enterprise-picked {
+  max-height: 6.5rem;
+  overflow-y: auto;
+}
+
+.enterprise-action-picker .enterprise-picked:empty {
+  display: none;
+}
+
+.enterprise-action-picker .enterprise-picked .ui.label {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: .35rem .5rem;
+}
+
+.enterprise-action-picker .js-results label {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-block);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  padding: .35rem .25rem;
+  border-radius: var(--border-radius);
+}
+
+.enterprise-action-picker .js-results label:hover {
+  background: var(--color-hover);
+}
+
+.enterprise-action-picker .js-results input {
+  flex-shrink: 0;
+}
+
+@media (max-width: 767.98px) {
+  .modal-dialog.enterprise-share-dialog form > .content {
+    padding: 1rem;
+  }
+
+  .modal-dialog.enterprise-share-dialog .actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--gap-block);
+  }
+
+  .modal-dialog.enterprise-share-dialog .actions > .ui.button {
+    margin: 0;
+  }
+}

@@ -45,6 +45,12 @@ type PackageFile struct {
 
 // TryInsertFile inserts a file. If the file exists already ErrDuplicatePackageFile is returned
 func TryInsertFile(ctx context.Context, pf *PackageFile) (*PackageFile, error) {
+	return TryInsertFileForActor(ctx, pf, 0)
+}
+
+// TryInsertFileForActor records the actual uploader, which may differ from
+// the creator of a version published earlier.
+func TryInsertFileForActor(ctx context.Context, pf *PackageFile, actorID int64) (*PackageFile, error) {
 	e := db.GetEngine(ctx)
 
 	existing := &PackageFile{}
@@ -63,7 +69,7 @@ func TryInsertFile(ctx context.Context, pf *PackageFile) (*PackageFile, error) {
 	if utf8.RuneCountInString(pf.Name) > maxNameLength {
 		return nil, ErrNameTooLong
 	}
-	if _, err = e.Insert(pf); err != nil {
+	if err = insertFile(ctx, pf, actorID); err != nil {
 		return nil, err
 	}
 	return pf, nil
@@ -115,8 +121,7 @@ func GetFileForVersionByName(ctx context.Context, versionID int64, name, key str
 
 // DeleteFileByID deletes a file
 func DeleteFileByID(ctx context.Context, fileID int64) error {
-	_, err := db.GetEngine(ctx).ID(fileID).Delete(&PackageFile{})
-	return err
+	return deleteFile(ctx, fileID)
 }
 
 // DeleteFilesByPackageID deletes all files of a specific package

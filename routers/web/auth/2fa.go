@@ -83,7 +83,7 @@ func TwoFactorPost(ctx *context.Context) {
 		}
 
 		_ = ctx.Session.Set(session.KeyUserHasTwoFactorAuth, true)
-		handleSignIn(ctx, u, remember)
+		handleSignIn(ctx, u, remember, verifiedSecondFactor(ctx))
 		return
 	}
 
@@ -157,7 +157,7 @@ func TwoFactorScratchPost(ctx *context.Context) {
 			return
 		}
 
-		handleSignInFull(ctx, u, remember)
+		handleSignInFull(ctx, u, remember, verifiedSecondFactor(ctx))
 		if ctx.Written() {
 			return
 		}

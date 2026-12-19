@@ -32,6 +32,7 @@ import (
 	"gitea.dev/routers/web/admin"
 	"gitea.dev/routers/web/auth"
 	"gitea.dev/routers/web/devtest"
+	"gitea.dev/routers/web/enterprise"
 	"gitea.dev/routers/web/explore"
 	"gitea.dev/routers/web/feed"
 	"gitea.dev/routers/web/healthcheck"
@@ -43,6 +44,7 @@ import (
 	repo_setting "gitea.dev/routers/web/repo/setting"
 	shared_actions "gitea.dev/routers/web/shared/actions"
 	"gitea.dev/routers/web/shared/project"
+	"gitea.dev/routers/web/usage"
 	"gitea.dev/routers/web/user"
 	user_setting "gitea.dev/routers/web/user/setting"
 	"gitea.dev/routers/web/user/setting/security"
@@ -303,7 +305,7 @@ func Routes() *web.Router {
 
 	// Get user from session if logged in.
 	webAuth := newWebAuthMiddleware()
-	mid = append(mid, webAuth.MiddlewareHandler)
+	mid = append(mid, webAuth.MiddlewareHandler, context.ValidateEnterpriseOrgRoute)
 
 	if setting.API.EnableSwagger {
 		// Note: The route is here but no in API routes because it renders a web page
@@ -315,7 +317,9 @@ func Routes() *web.Router {
 	mid = append(mid, common.BlockExpensive(), common.QoS(), web.RouterMockPoint(RouterMockPointBeforeWebRoutes))
 
 	webRoutes := web.NewRouter()
+	webRoutes.BeforeRouting(context.EnterpriseOrgRoute)
 	webRoutes.AfterRouting(mid...)
+	webRoutes.BeforeHandler(context.EnterprisePageRedirect, context.MeterAccountWeb)
 	registerWebRoutes(webRoutes, webAuth)
 
 	routes.Mount("", webRoutes)
@@ -535,7 +539,7 @@ func registerWebRoutes(m *web.Router, webAuth *AuthMiddleware) {
 	// FIXME: not all routes need go through same middleware.
 	// Especially some AJAX requests, we can reduce middleware number to improve performance.
 
-	m.Get("/", optSignInHome, Home)
+	m.Get("/", optSignInHome, enterprise.RedirectVerifiedDomain, Home)
 	m.Get("/sitemap.xml", sitemapEnabled, optExploreSignIn, HomeSitemap)
 	m.Group("/.well-known", func() {
 		m.Get("/openid-configuration", auth.OIDCWellKnown)
@@ -628,6 +632,7 @@ func registerWebRoutes(m *web.Router, webAuth *AuthMiddleware) {
 	}, oauth2Enabled)
 
 	m.Group("/user/settings", func() {
+		m.Combo("/usage").Get(usage.Personal).Post(usage.PersonalPost)
 		m.Get("", user_setting.Profile)
 		m.Post("", user_setting.ProfilePost)
 		m.Post("/update_preferences", user_setting.UpdatePreferences)
@@ -645,6 +650,7 @@ func registerWebRoutes(m *web.Router, webAuth *AuthMiddleware) {
 			m.Get("", user_setting.Appearance)
 			m.Post("/language", web.Bind[*forms.UpdateLanguageForm](), user_setting.UpdateUserLang)
 			m.Post("/hidden_comments", user_setting.UpdateUserHiddenComments)
+			m.Post("/page_timing", user_setting.UpdatePageRenderTime)
 			m.Post("/theme", web.Bind[*forms.UpdateThemeForm](), user_setting.UpdateUIThemePost)
 		})
 		m.Group("/notifications", func() {
@@ -758,9 +764,18 @@ func registerWebRoutes(m *web.Router, webAuth *AuthMiddleware) {
 	m.Get("/avatar/{hash}", user.AvatarByEmailHash)
 
 	adminReq := verifyAuthWithOptionsWeb(&common.VerifyOptions{SignInRequired: true, AdminRequired: true})
+	registerEnterpriseRoutes(m, reqSignIn, adminReq)
+	m.Get("/-/prices", admin.PublicPrices)
 
 	// ***** START: Admin *****
-	m.Group("/-/admin", func() {
+	m.Group("/-/AdminTools", func() {
+		m.Combo("/enterprises").Get(admin.Enterprises).Post(admin.EnterpriseSettings)
+		m.Get("/enterprises/audit", enterprise.SiteAudit)
+		m.Get("/enterprises/audit/export", enterprise.ExportSiteAudit)
+		m.Combo("/quotas").Get(usage.Admin).Post(usage.AdminPost)
+		m.Combo("/prices").Get(admin.Prices).Post(admin.PricesPost)
+		m.Get("/quotas/physical", usage.Physical)
+		m.Combo("/cloud-runners").Get(admin.CloudRunners).Post(admin.CloudRunnersPost)
 		m.Get("", admin.Dashboard)
 		m.Get("/system_status", admin.SystemStatus)
 		m.Post("", web.Bind[*forms.AdminDashboardForm](), admin.DashboardPost)
@@ -1005,6 +1020,8 @@ func registerWebRoutes(m *web.Router, webAuth *AuthMiddleware) {
 			m.Get("/worktime", context.OrgAssignment(context.OrgAssignmentOptions{RequireOwner: true}), org.Worktime)
 
 			m.Group("/settings", func() {
+				m.Combo("/usage").Get(usage.Organization).Post(usage.OrganizationPost)
+				registerTransferRoutes(m, "/enterprise")
 				m.Combo("").Get(org.Settings).
 					Post(org.SettingsPost)
 				m.Post("/avatar", web.Bind[*forms.AvatarForm](), org.SettingsAvatar)
@@ -1607,6 +1624,9 @@ func registerWebRoutes(m *web.Router, webAuth *AuthMiddleware) {
 	})
 	// end "/{username}/{reponame}/wiki"
 
+	m.Get("/{username}/{reponame}/activity/{period}/data/{section}", optSignIn,
+		context.RepoAssignmentForActivityData, repo.MustBeNotEmpty,
+		context.RequireUnitReader(unit.TypeCode, unit.TypeIssues, unit.TypePullRequests, unit.TypeReleases), repo.ActivityData)
 	m.Group("/{username}/{reponame}/activity", func() {
 		// activity has its own permission checks
 		m.Get("", repo.Activity)

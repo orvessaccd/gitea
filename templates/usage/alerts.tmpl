@@ -1,0 +1,55 @@
+<h4 class="ui top attached header flex-left-right tw-flex-wrap tw-gap-2">
+	<span>{{ctx.Locale.Tr "usage.tab.alerts"}} ({{ctx.Locale.Tr "admin.total" .Total}})</span>
+	{{template "usage/page_info" .}}
+</h4>
+<div class="ui attached segment">
+	<div class="flex-divided-list items-with-main">
+		{{range .Alerts}}
+			<div class="item">
+				<div class="item-leading">{{svg "octicon-bell" 18}}</div>
+				<div class="item-main">
+					<div class="item-title tw-flex-wrap">
+						{{ctx.Locale.Tr (print "usage.resource." .Resource)}} · {{.Amount}} / {{.Cap}}
+						<span class="ui basic label">{{.Threshold}}%</span>
+					</div>
+					<div class="item-body tw-flex-wrap">
+						{{template "usage/account_id" .}} · {{.Month}} · {{DateUtils.FullTime .CreatedUnix}}
+					</div>
+					{{if .AcknowledgedUnix}}
+						<div class="text small muted">{{ctx.Locale.Tr "usage.acknowledged" .AcknowledgedBy}} {{DateUtils.FullTime .AcknowledgedUnix}}</div>
+					{{end}}
+					{{if $.Scope.Site}}
+						<div class="text small muted">
+							{{if .SentUnix}}{{ctx.Locale.Tr "usage.dispatched"}} {{DateUtils.FullTime .SentUnix}}{{else}}{{ctx.Locale.Tr "usage.pending_delivery"}}{{end}}
+						</div>
+					{{end}}
+					<div class="tw-flex tw-flex-wrap tw-gap-2 tw-mt-2">
+						{{if or (eq .Resource "cny_micros") (eq .Resource "runner_egress_bytes")}}
+							{{$url := $.Scope.URL}}
+							{{if $.Scope.Global}}
+								{{$url = QueryBuild $.Link (Iif .OwnerID "owner" "enterprise") (or .OwnerID .EnterpriseID)}}
+							{{else if $.Scope.EnterprisePage}}
+								{{$url = print $.Enterprise.Link "/usage"}}
+								{{if .OwnerID}}{{$url = QueryBuild $url "origin" .OwnerID}}{{end}}
+							{{end}}
+							<a class="ui small basic button" href="{{QueryBuild $url "tab" "events" "resource" .Resource "month" .Month}}">{{ctx.Locale.Tr "usage.resource_details"}}</a>
+						{{end}}
+						{{if not .AcknowledgedUnix}}
+							<form class="form-fetch-action" action="{{$.Scope.URL}}" method="post">
+								{{template "usage/post_inputs" $}}
+								<input type="hidden" name="operation" value="ack">
+								<input type="hidden" name="id" value="{{.ID}}">
+								<button type="submit" class="ui small button">{{svg "octicon-check"}} {{ctx.Locale.Tr "usage.acknowledge"}}</button>
+							</form>
+						{{end}}
+						{{if or $.Scope.CanRequest $.Scope.CanAdjust}}
+							<a class="ui small basic button" href="{{QueryBuild $.Scope.URL "tab" (Iif $.Scope.Site "adjustments" "requests") "resource" .Resource "compose" "1"}}">{{ctx.Locale.Tr (Iif $.Scope.CanAdjust "usage.adjust" "usage.request")}}</a>
+						{{end}}
+					</div>
+				</div>
+			</div>
+		{{else}}
+			<div class="tw-text-center">{{ctx.Locale.Tr "usage.no_alerts"}}</div>
+		{{end}}
+	</div>
+</div>

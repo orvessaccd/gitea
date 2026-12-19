@@ -8,6 +8,7 @@ import (
 
 	actions_model "gitea.dev/models/actions"
 	"gitea.dev/models/db"
+	"gitea.dev/models/quota"
 	"gitea.dev/models/unittest"
 	"gitea.dev/modules/actions/jobparser"
 
@@ -72,6 +73,19 @@ func TestReleaseTaskForRunnerCleanup(t *testing.T) {
 	assert.Equal(t, actions_model.StatusWaiting, released.Status)
 	assert.Zero(t, released.TaskID)
 	unittest.AssertNotExistsBean(t, &actions_model.ActionTask{ID: task.ID})
+
+	// A released job remains queued when a new quota blocks dispatch. The
+	// runner must poll again even if its task version does not change.
+	require.NoError(t, quota.SetPolicy(t.Context(), 1, quota.Policy{OwnerID: run.OwnerID, Resource: "runner_seconds", Limit: 0, Mode: "hard"}, "pause dispatch"))
+	payload, ok, throttled, err := TryPickTask(t.Context(), runner)
+	require.NoError(t, err)
+	assert.Nil(t, payload)
+	assert.False(t, ok)
+	assert.True(t, throttled)
+	usage, err := quota.GetUsage(t.Context(), quota.Account{OwnerID: run.OwnerID}, "runner_seconds", "")
+	require.NoError(t, err)
+	assert.Zero(t, usage.Reserved)
+	assert.Zero(t, usage.Used)
 }
 
 func TestRunnerWorkflowPayload(t *testing.T) {
@@ -102,4 +116,28 @@ func TestRunnerWorkflowPayload(t *testing.T) {
 		assert.Equal(t, "$/${{ inputs.action }}", parsedJob.Steps[0].Uses)
 		assert.Equal(t, tc.want, parsedJob.Steps[1].Uses)
 	}
+}
+
+func TestEphemeralRunnerBatchQuota(t *testing.T) {
+	require.NoError(t, unittest.PrepareTestDatabase())
+	ctx := t.Context()
+	check := func(want int64) {
+		t.Helper()
+		u, err := quota.GetUsage(ctx, quota.Account{OwnerID: 2}, "runners", "")
+		require.NoError(t, err)
+		assert.Equal(t, want, u.Used)
+	}
+	for _, status := range []actions_model.Status{actions_model.StatusRunning, actions_model.StatusSuccess} {
+		runner := &actions_model.ActionRunner{OwnerID: 2, Name: status.String(), UUID: "cleanup-" + status.String(), Ephemeral: true}
+		runner.GenerateAndFillToken()
+		require.NoError(t, actions_model.CreateRunner(ctx, runner))
+		task := &actions_model.ActionTask{RepoID: 1, OwnerID: 2, RunnerID: runner.ID, Status: status}
+		task.GenerateAndFillToken()
+		require.NoError(t, db.Insert(ctx, task))
+	}
+	check(2)
+	require.NoError(t, CleanupEphemeralRunners(ctx))
+	check(1)
+	require.NoError(t, CleanupEphemeralRunnersByPickedTaskOfRepo(ctx, 1))
+	check(0)
 }

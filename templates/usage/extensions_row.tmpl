@@ -1,0 +1,79 @@
+{{$row := .Row}}
+{{$rt := .Info}}
+{{with $row}}
+	<div class="item">
+		<div class="item-main">
+			{{if .Request}}
+				<div class="item-header">
+					<div class="item-title">
+						<span class="tw-break-anywhere">{{.Account}}</span>
+						<span class="tw-text-text-light tw-font-normal">#{{.ID}}</span>
+					</div>
+					<div class="item-trailing">
+						<span class="ui small basic {{if eq .Request.Status "approved"}}green{{else if eq .Request.Status "pending"}}orange{{else if eq .Request.Status "rejected"}}red{{end}} label">{{ctx.Locale.Tr (print "usage.status." .Request.Status)}}</span>
+					</div>
+				</div>
+			{{end}}
+			{{if .Repository}}
+				<div class="flex-text-block tw-flex-wrap tw-break-anywhere">
+					<a class="flex-text-inline" href="{{.RepoURL}}">{{svg "octicon-repo" 14}} {{.Repository}}</a>
+					<span>{{.Workflow}}</span>
+					{{svg "octicon-chevron-right" 14}}
+					<strong>{{.Job}}</strong>
+					{{if .MayRequest}}<span class="ui small basic green label">{{ctx.Locale.Tr "usage.runtime.eligible"}}</span>{{end}}
+				</div>
+				<details class="usage-fold tw-mt-1">
+					<summary>{{ctx.Locale.Tr "usage.runtime.progress" .Count $rt.Required}}</summary>
+					<div class="ui list">
+						{{range .Evidence}}
+							<div class="item">
+								<div class="flex-text-block tw-flex-wrap">
+									{{$run := ctx.Locale.Tr "usage.runtime.evidence" .RunID .TaskID}}
+									{{if .URL}}<a href="{{.URL}}">{{$run}}</a>{{else}}<span>{{$run}}</span>{{end}}
+									{{if eq .Attempt 1}}<span>{{ctx.Locale.Tr "usage.initial_run"}}</span>
+									{{else if .Attempt}}<span>{{ctx.Locale.Tr "usage.attempt" .Attempt}}</span>{{end}}
+								</div>
+								<div class="flex-text-block tw-flex-wrap tw-text-text-light tw-text-13">{{DateUtils.FullTime .StartedUnix}} {{svg "octicon-arrow-right" 14}} {{DateUtils.FullTime .StoppedUnix}}</div>
+							</div>
+						{{end}}
+					</div>
+				</details>
+			{{else}}
+				<div class="item-body">{{ctx.Locale.Tr "usage.runtime.source_missing"}}</div>
+			{{end}}
+			{{with .Request}}
+				<div class="item-body tw-mt-2">
+					{{svg "octicon-person" 14}}
+					<span class="tw-break-anywhere">{{ctx.Locale.Tr "usage.runtime.requested_by" $row.Author}}</span> · {{DateUtils.FullTime .CreatedUnix}}
+				</div>
+				<div class="tw-break-anywhere">{{.Reason}}</div>
+				{{if .ReviewedUnix}}
+					<div class="item-body tw-mt-1">
+						{{svg "octicon-comment-discussion" 14}}
+						<span>{{ctx.Locale.Tr (Iif (eq .Status "rejected") "usage.status.rejected" "usage.status.approved")}}</span>
+						<span class="tw-break-anywhere">{{$row.Reviewer}}</span> · {{DateUtils.FullTime .ReviewedUnix}}
+					</div>
+					<div class="tw-break-anywhere">{{.ReviewReason}}</div>
+				{{end}}
+				{{if .ClosedUnix}}
+					<div class="item-body tw-mt-1">
+						{{svg "octicon-circle-slash" 14}}
+						<span>{{ctx.Locale.Tr (print "usage.status." .Status)}}</span>
+						<span class="tw-break-anywhere">{{$row.ClosedBy}}</span> · {{DateUtils.FullTime .ClosedUnix}}
+					</div>
+					<div class="tw-break-anywhere">{{.CloseReason}}</div>
+				{{end}}
+				{{if and $.Global (eq .Status "pending") (not $row.MayReject)}}<div class="item-body">{{ctx.Locale.Tr "usage.runtime.self_review"}}</div>{{end}}
+			{{end}}
+			{{if or .MayRequest .MayWithdraw .MayApprove .MayReject .MayRevoke}}
+				<div class="flex-text-block tw-flex-wrap tw-mt-2">
+					{{if .MayRequest}}{{template "usage/extensions_action" dict "Row" . "Action" "request" "Info" $rt}}{{end}}
+					{{if .MayWithdraw}}{{template "usage/extensions_action" dict "Row" . "Action" "withdraw" "Info" $rt}}{{end}}
+					{{if .MayApprove}}{{template "usage/extensions_action" dict "Row" . "Action" "approve" "Info" $rt}}{{end}}
+					{{if .MayReject}}{{template "usage/extensions_action" dict "Row" . "Action" "reject" "Info" $rt}}{{end}}
+					{{if .MayRevoke}}{{template "usage/extensions_action" dict "Row" . "Action" "revoke" "Info" $rt}}{{end}}
+				</div>
+			{{end}}
+		</div>
+	</div>
+{{end}}

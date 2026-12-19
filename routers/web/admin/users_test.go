@@ -32,7 +32,7 @@ func TestNewUserPost(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			assert.NoError(t, unittest.PrepareTestDatabase())
-			ctx, resp := contexttest.MockContext(t, "POST /-/admin/users/new")
+			ctx, resp := contexttest.MockContext(t, "POST /-/AdminTools/users/new")
 			ctx.Doer = unittest.AssertExistsAndLoadBean(t, &user_model.User{IsAdmin: true, ID: 2})
 
 			ctx.Req.Form = url.Values{

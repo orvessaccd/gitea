@@ -1,0 +1,50 @@
+<details class="ui segment usage-fold usage-adjustment" id="usage-compose"{{if or .Compose (and (not .Total) (not .Status))}} open{{end}}>
+	<summary class="tw-text-primary">{{svg "octicon-plus"}} {{ctx.Locale.Tr (Iif .Scope.CanAdjust "usage.flow.adjust" "usage.request")}}</summary>
+	<div class="flex-left-right tw-flex-wrap tw-gap-2 tw-mb-4">
+		<div class="flex-text-block tw-flex-wrap tw-break-anywhere">
+			{{ctx.Locale.Tr "usage.flow.target"}} <strong>{{.Scope.AdjustmentTarget}}</strong>
+		</div>
+		{{if .Scope.CanAdjust}}
+			<a class="flex-text-inline" data-rule-link href="{{QueryBuild .Scope.URL "tab" "policies" "resource" .Resource}}">{{svg "octicon-gear" 14}} {{ctx.Locale.Tr "usage.flow.policy"}}</a>
+		{{end}}
+	</div>
+	<form class="ui form form-fetch-action" action="{{.Scope.URL}}" method="post" data-global-init="initUsageAdjustmentForm" data-flow="grant"
+		data-until="{{ctx.Locale.Tr "usage.flow.no_expiry"}}" data-expires-label="{{ctx.Locale.Tr "usage.expires"}}">
+		{{template "usage/post_inputs" dict "Scope" .Scope "Tab" .Tab "Page" .Page "PageSize" .PageSize "Status" .Status "SelectResource" true}}
+		<input type="hidden" name="operation" value="{{if .Scope.CanAdjust}}adjust{{else}}request{{end}}">
+		<div class="field">
+			<div class="flex-text-block tw-flex-wrap tw-gap-4" role="radiogroup" aria-label="{{ctx.Locale.Tr "usage.flow.adjust"}}">
+				<div class="ui radio checkbox">
+					<input type="radio" name="direction" id="usage-increase" value="increase" checked data-submit-label="{{ctx.Locale.Tr (Iif .Scope.CanAdjust "usage.flow.apply_increase" "usage.flow.submit_request")}}">
+					<label for="usage-increase">{{ctx.Locale.Tr "usage.flow.increase"}}</label>
+				</div>
+				{{if .Scope.CanAdjust}}
+					<div class="ui radio checkbox">
+						<input type="radio" name="direction" id="usage-decrease" value="decrease" data-submit-label="{{ctx.Locale.Tr "usage.flow.apply_decrease"}}">
+						<label for="usage-decrease">{{ctx.Locale.Tr "usage.flow.decrease"}}</label>
+					</div>
+				{{end}}
+				<div class="ui radio checkbox">
+					<input type="radio" name="direction" id="usage-exempt" value="exempt" data-submit-label="{{ctx.Locale.Tr (Iif .Scope.CanAdjust "usage.flow.apply_waiver" "usage.flow.submit_request")}}">
+					<label for="usage-exempt">{{ctx.Locale.Tr "usage.flow.waiver"}}</label>
+				</div>
+			</div>
+			<p class="help" data-direction="increase">{{ctx.Locale.Tr (Iif .Scope.CanAdjust "usage.flow.increase_help" "usage.flow.request_help")}}</p>
+			{{if .Scope.CanAdjust}}<p class="help tw-hidden" data-direction="decrease">{{ctx.Locale.Tr "usage.flow.decrease_help"}}</p>{{end}}
+			<p class="help tw-hidden" data-direction="exempt">{{ctx.Locale.Tr "usage.flow.waiver_help"}}</p>
+		</div>
+		{{template "usage/adjustment_amount" dict "Selected" .Resource "Resources" .Resources "Units" .GrantUnits "Label" (Iif .Scope.CanAdjust "usage.flow.amount" "usage.request_amount")}}
+		<div class="field">
+			<label for="usage-expires">{{ctx.Locale.Tr "usage.expires"}}</label>
+			<input type="date" id="usage-expires" name="expires">
+			<p class="help" data-optional-expiry>{{ctx.Locale.Tr "usage.flow.until_revoked"}}</p>
+		</div>
+		{{template "usage/reason"}}
+		<div class="flex-text-block tw-flex-wrap">
+			<button class="ui primary button" type="submit" data-modal-confirm-header="{{ctx.Locale.Tr (Iif .Scope.CanAdjust "usage.flow.confirm_adjust" "usage.flow.confirm_request") .Scope.AdjustmentTarget}}" data-modal-confirm-content="{{ctx.Locale.Tr (Iif .Scope.CanAdjust "usage.confirm_adjust" "usage.flow.request_help")}}">
+				{{ctx.Locale.Tr (Iif .Scope.CanAdjust "usage.flow.apply_increase" "usage.flow.submit_request")}}
+			</button>
+			<button class="ui button" type="reset">{{ctx.Locale.Tr "cancel"}}</button>
+		</div>
+	</form>
+</details>

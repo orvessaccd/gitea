@@ -15,9 +15,10 @@ import (
 
 // JobQueueOptions scopes the job queue to a repo, an owner or, when both are zero, the instance.
 type JobQueueOptions struct {
-	RepoID  int64
-	OwnerID int64
-	Status  Status
+	RepoID    int64
+	RepoScope *builder.Builder // optional query selecting authorized repository IDs
+	OwnerID   int64
+	Status    Status
 }
 
 func (opts JobQueueOptions) session(ctx context.Context) *xorm.Session {
@@ -25,6 +26,9 @@ func (opts JobQueueOptions) session(ctx context.Context) *xorm.Session {
 	sess := db.GetEngine(ctx).Table("action_run_job").Where(builder.Eq{"`action_run_job`.is_reusable_caller": false})
 	if opts.RepoID > 0 {
 		sess = sess.And(builder.Eq{"`action_run_job`.repo_id": opts.RepoID})
+	}
+	if opts.RepoScope != nil {
+		sess = sess.And(builder.In("`action_run_job`.repo_id", opts.RepoScope))
 	}
 	if opts.OwnerID > 0 {
 		sess = sess.And(builder.In("`action_run_job`.repo_id", builder.Select("id").From("repository").Where(builder.Eq{"owner_id": opts.OwnerID})))
@@ -73,8 +77,18 @@ func FindJobQueueJobs(ctx context.Context, opts JobQueueOptions, page, pageSize 
 		Find(&jobs)
 }
 
+// JobQueueRepoIDsQuery scopes a paginated repository or owner picker to current queue activity.
+func JobQueueRepoIDsQuery() *builder.Builder {
+	return builder.Select("repo_id").From("action_run_job").
+		Where(builder.Eq{"is_reusable_caller": false}).And(JobQueueOptions{}.statusCond())
+}
+
 // JobQueueFilterRepoIDs returns up to limit ids of the repositories with queued or running jobs.
 func JobQueueFilterRepoIDs(ctx context.Context, limit int) ([]int64, error) {
+	return JobQueueOptions{}.FilterRepoIDs(ctx, limit)
+}
+
+func (opts JobQueueOptions) FilterRepoIDs(ctx context.Context, limit int) ([]int64, error) {
 	var ids []int64
-	return ids, JobQueueOptions{}.session(ctx).Distinct("`action_run_job`.repo_id").Limit(limit).Find(&ids)
+	return ids, opts.session(ctx).Distinct("`action_run_job`.repo_id").Limit(limit).Find(&ids)
 }

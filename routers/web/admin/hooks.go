@@ -37,8 +37,8 @@ func DefaultOrSystemWebhooks(ctx *context.Context) {
 	sys["Title"] = ctx.Tr("admin.systemhooks")
 	sys["Description"] = ctx.Tr("admin.systemhooks.desc", "https://docs.gitea.com/usage/webhooks")
 	sys["Webhooks"], err = webhook.GetSystemWebhooks(ctx, optional.None[bool]())
-	sys["BaseLink"] = setting.AppSubURL + "/-/admin/hooks"
-	sys["BaseLinkNew"] = setting.AppSubURL + "/-/admin/system-hooks"
+	sys["BaseLink"] = setting.AppSubURL + "/-/AdminTools/hooks"
+	sys["BaseLinkNew"] = setting.AppSubURL + "/-/AdminTools/system-hooks"
 	if err != nil {
 		ctx.ServerErrorAuto(err)
 		return
@@ -47,8 +47,8 @@ func DefaultOrSystemWebhooks(ctx *context.Context) {
 	def["Title"] = ctx.Tr("admin.defaulthooks")
 	def["Description"] = ctx.Tr("admin.defaulthooks.desc", "https://docs.gitea.com/usage/webhooks")
 	def["Webhooks"], err = webhook.GetDefaultWebhooks(ctx)
-	def["BaseLink"] = setting.AppSubURL + "/-/admin/hooks"
-	def["BaseLinkNew"] = setting.AppSubURL + "/-/admin/default-hooks"
+	def["BaseLink"] = setting.AppSubURL + "/-/AdminTools/hooks"
+	def["BaseLinkNew"] = setting.AppSubURL + "/-/AdminTools/default-hooks"
 	if err != nil {
 		ctx.ServerErrorAuto(err)
 		return
@@ -73,5 +73,5 @@ func DeleteDefaultOrSystemWebhook(ctx *context.Context) {
 		ctx.Flash.Success(ctx.Tr("repo.settings.webhook_deletion_success"))
 	}
 
-	ctx.JSONRedirect(setting.AppSubURL + "/-/admin/hooks")
+	ctx.JSONRedirect(setting.AppSubURL + "/-/AdminTools/hooks")
 }

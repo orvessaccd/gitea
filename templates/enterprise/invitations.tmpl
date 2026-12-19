@@ -1,0 +1,42 @@
+{{template "base/head" .}}
+<div role="main" aria-label="{{.Title}}" class="page-content enterprise">
+	{{template "enterprise/portal_menu" .}}
+	<div class="ui container">
+		{{template "base/alert" .}}
+		<h3 class="ui top attached header">{{ctx.Locale.Tr "enterprise.members.invitations"}}</h3>
+		<div class="ui attached segment">
+			<div class="flex-divided-list items-with-main">
+				{{range .Invitations}}
+					{{$ent := index $.InviteEnterprises .EnterpriseID}}
+					<div class="item tw-items-center">
+						<div class="item-leading">{{template "enterprise/avatar" $ent}}</div>
+						<div class="item-main">
+							<div class="item-title">
+								<span class="tw-break-anywhere">{{$ent.Name}}</span>
+								<span class="tw-text-text-light tw-break-anywhere">{{$ent.Slug}}</span>
+							</div>
+							<div class="item-body">
+								{{ctx.Locale.Tr (printf "enterprise.access.%s" .Role)}}
+								· {{ctx.Locale.Tr "enterprise.members.expires" (DateUtils.TimeSince .ExpiresUnix)}}
+							</div>
+						</div>
+						<div class="item-trailing">
+							<form class="form-fetch-action tw-flex tw-flex-wrap tw-gap-2" method="post" action="{{EnterpriseRoot}}/invitations/{{.ID}}">
+								<button type="submit" name="decision" value="accept" class="ui primary small button">{{ctx.Locale.Tr "enterprise.members.accept"}}</button>
+								<button type="submit" name="decision" value="decline" class="ui basic small button">{{ctx.Locale.Tr "enterprise.members.decline"}}</button>
+							</form>
+						</div>
+					</div>
+				{{else}}
+					<div class="empty-placeholder">
+						{{svg "octicon-mail" 40}}
+						<h3>{{ctx.Locale.Tr "enterprise.portal.no_invitations"}}</h3>
+						<a href="{{EnterpriseRoot}}">{{ctx.Locale.Tr "enterprise.portal.directory"}}</a>
+					</div>
+				{{end}}
+			</div>
+		</div>
+		{{template "base/paginate" .}}
+	</div>
+</div>
+{{template "base/footer" .}}

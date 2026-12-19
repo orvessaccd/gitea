@@ -24,7 +24,7 @@ function initSystemConfigAutoCheckbox(el: HTMLInputElement) {
         key: el.getAttribute('data-config-dyn-key')!,
         value: String(collectCheckboxBooleanValue(el)),
       });
-      const resp = await POST(`${appSubUrl}/-/admin/config`, {data});
+      const resp = await POST(`${appSubUrl}/-/AdminTools/config`, {data});
       const json: {errorMessage?: string} = await resp.json();
       if (json.errorMessage) throw new Error(json.errorMessage);
     } catch (ex) {

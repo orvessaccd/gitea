@@ -1,0 +1,19 @@
+{{template "base/head" ctx.RootData}}
+<div role="main" aria-label="{{ctx.RootData.Title}}" class="page-content enterprise">
+	{{template "enterprise/header" ctx.RootData}}
+	<div class="ui container flex-container">
+		<div class="flex-container-nav not-mobile enterprise-sidebar">
+			<nav class="ui fluid vertical menu" aria-label="{{ctx.Locale.Tr "enterprise.navigation"}}">
+				{{template "enterprise/navbar" ctx.RootData}}
+			</nav>
+		</div>
+		<div class="flex-container-main">
+			{{template "base/alert" ctx.RootData}}
+			{{if ctx.RootData.Enterprise.Suspended}}
+				<div class="ui warning message">{{ctx.Locale.Tr "enterprise.suspended_notice"}}</div>
+			{{end}}
+{{if false}}
+		</div>
+	</div>
+</div>
+{{end}}

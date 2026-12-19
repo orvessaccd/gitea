@@ -49,7 +49,11 @@ func GetOrganizationByParams(ctx *Context) {
 		if organization.IsErrOrgNotExist(err) {
 			redirectUserID, err := user_model.LookupUserRedirect(ctx, orgName)
 			if err == nil {
-				RedirectToUser(ctx.Base, ctx.Doer, orgName, redirectUserID)
+				if owner := enterpriseOrgAlias(ctx, redirectUserID); owner != nil {
+					ctx.Org.Organization = organization.OrgFromUser(owner)
+				} else if !ctx.Written() {
+					RedirectToUser(ctx.Base, ctx.Doer, orgName, redirectUserID)
+				}
 			} else {
 				ctx.ServerErrorAuto(err)
 			}
@@ -89,8 +93,7 @@ func OrgAssignment(orgAssignmentOpts OrgAssignmentOptions) func(ctx *Context) {
 		org := ctx.Org.Organization
 
 		// Handle Visibility
-		if org.Visibility != structs.VisibleTypePublic && !user_model.DoerCanViewPrivate(ctx.Doer) {
-			// We must be signed in to see limited or private organizations
+		if !organization.HasOrgOrUserVisible(ctx, org.AsUser(), ctx.Doer) {
 			ctx.NotFound()
 			return
 		}
@@ -153,6 +156,10 @@ func OrgAssignment(orgAssignmentOpts OrgAssignmentOptions) func(ctx *Context) {
 		}
 		ctx.Data["CanCreateOrgRepo"] = ctx.Org.CanCreateOrgRepo
 
+		prepareEnterpriseWebPath(ctx, org.AsUser())
+		if ctx.Written() {
+			return
+		}
 		ctx.Org.OrgLink = org.AsUser().OrganisationLink()
 		ctx.Data["OrgLink"] = ctx.Org.OrgLink
 
@@ -247,6 +254,7 @@ func OrgAssignment(orgAssignmentOpts OrgAssignmentOptions) func(ctx *Context) {
 			}
 			ctx.Data["RenderedDescription"] = content
 		}
+		prepareOwnerEnterprise(ctx, org.AsUser())
 	}
 }
 

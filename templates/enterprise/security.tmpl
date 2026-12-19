@@ -1,0 +1,261 @@
+{{template "enterprise/layout_head" .}}
+{{$security := print .Enterprise.Link "/security"}}
+{{$origin := ""}}
+{{if .FromEnterpriseAdmin}}{{$origin = "?from=admin"}}{{end}}
+<div class="org-setting-content enterprise-security">
+	<nav class="enterprise-policy-nav flex-text-block tw-flex-wrap tw-mb-4" id="security-sections" aria-label="{{ctx.Locale.Tr "enterprise.nav.security"}}">
+		<a href="#identity">{{ctx.Locale.Tr "enterprise.security.identity"}}</a>
+		<a href="#network">{{ctx.Locale.Tr "enterprise.security.network"}}</a>
+		<a href="#resources">{{ctx.Locale.Tr "enterprise.security.resources"}}</a>
+		<a href="#domain">{{ctx.Locale.Tr "enterprise.security.domain"}}</a>
+		<a href="#danger">{{ctx.Locale.Tr "repo.settings.danger_zone"}}</a>
+	</nav>
+	<form class="ui form form-fetch-action enterprise-policy-form" action="{{print $security $origin}}" method="post">
+		<input type="hidden" name="revision" value="{{.SecurityPolicy.Revision}}">
+		<h4 class="ui top attached header flex-text-block" id="identity">{{svg "octicon-shield"}} {{ctx.Locale.Tr "enterprise.security.identity"}}</h4>
+		<div class="ui attached segment">
+			<div class="field">
+				<label for="login_source_id">{{ctx.Locale.Tr "enterprise.security.source"}}</label>
+				<select id="login_source_id" class="ui fluid selection dropdown" name="login_source_id" aria-describedby="login-source-help">
+					<option value="0">{{ctx.Locale.Tr "disabled"}}</option>
+					{{if and .SecurityPolicy.LoginSourceID .MissingSource}}
+						<option value="{{.SecurityPolicy.LoginSourceID}}" selected>{{ctx.Locale.Tr "enterprise.security.source_unavailable"}}</option>
+					{{end}}
+					{{range .IdentitySources}}
+						<option value="{{.ID}}" {{if eq .ID $.SecurityPolicy.LoginSourceID}}selected{{end}}>{{.Name}}</option>
+					{{end}}
+				</select>
+				{{if .MissingSource}}
+					<div class="ui warning message" id="login-source-help">{{ctx.Locale.Tr "enterprise.security.invalid_source"}}</div>
+				{{else if not .IdentitySources}}
+					<p class="help" id="login-source-help">{{ctx.Locale.Tr "enterprise.security.no_sources"}}</p>
+				{{else}}
+					<p class="help" id="login-source-help">{{ctx.Locale.Tr "enterprise.security.source_help"}}</p>
+				{{end}}
+				{{if and .IsAdmin (or .MissingSource (not .IdentitySources))}}
+					<a class="flex-text-inline" href="{{AppSubUrl}}/-/AdminTools/auths">{{ctx.Locale.Tr "admin.authentication"}} {{svg "octicon-arrow-right" 14}}</a>
+				{{end}}
+			</div>
+			<div class="field">
+				<div class="ui checkbox">
+					<input id="require_sso" name="require_sso" type="checkbox" aria-describedby="sso-help" {{if .SecurityPolicy.RequireSSO}}checked{{end}}>
+					<label for="require_sso">{{ctx.Locale.Tr "enterprise.security.require_sso"}}</label>
+				</div>
+				<p class="help" id="sso-help">{{ctx.Locale.Tr "enterprise.security.require_sso_help"}}</p>
+			</div>
+			<div class="field">
+				<div class="ui checkbox">
+					<input id="require_two_factor" name="require_two_factor" type="checkbox" aria-describedby="mfa-help" {{if .SecurityPolicy.RequireTwoFactor}}checked{{end}}>
+					<label for="require_two_factor">{{ctx.Locale.Tr "enterprise.security.require_mfa"}}</label>
+				</div>
+				<p class="help" id="mfa-help">{{ctx.Locale.Tr "enterprise.security.mfa_help"}}</p>
+			</div>
+			{{if .SecurityPolicy.LoginSourceID}}
+				<div class="divider"></div>
+				<div class="flex-left-right">
+					<div class="tw-min-w-0 tw-break-anywhere">
+						<strong>{{ctx.Locale.Tr "enterprise.security.linked" .IdentityLinked .IdentityTotal}}</strong>
+						{{if .SavedIdentitySource}}<div class="help" id="identity-sync-help">{{ctx.Locale.Tr "enterprise.security.sync_saved" .SavedIdentitySource}}</div>{{end}}
+						{{if .IdentityLastSync}}<div class="help">{{ctx.Locale.Tr "enterprise.security.synced_at"}} {{DateUtils.AbsoluteLong .IdentityLastSync}}</div>{{end}}
+					</div>
+					<button class="ui basic small button link-action" type="button" data-url="{{print $security "/sync" $origin}}" {{if .SavedIdentitySource}}aria-describedby="identity-sync-help"{{end}}>{{svg "octicon-sync" 14}} {{ctx.Locale.Tr "enterprise.security.sync"}}</button>
+				</div>
+				{{if gt .IdentityTotal .IdentityLinked}}
+					<details class="tw-mt-3" {{if .ExpandUnlinked}}open{{end}}>
+						<summary>{{ctx.Locale.Tr "enterprise.security.unlinked"}} <span class="ui small label">{{.Total}}</span></summary>
+						<div class="flex-divided-list items-with-main tw-mt-2">
+							{{range .UnlinkedMembers}}
+								<div class="item tw-items-center">
+									<div class="item-leading"><a href="{{.HomeLink}}">{{ctx.AvatarUtils.Avatar . 24}}</a></div>
+									<div class="item-main">{{template "shared/user/name" .}}</div>
+								</div>
+							{{end}}
+						</div>
+						{{template "base/paginate" .}}
+					</details>
+				{{end}}
+				<p class="help"><a href="{{AppSubUrl}}/user/settings/security">{{ctx.Locale.Tr "settings.manage_account_links"}}</a></p>
+			{{end}}
+		</div>
+
+		<h4 class="ui top attached header flex-text-block" id="network">{{svg "octicon-globe"}} {{ctx.Locale.Tr "enterprise.security.network"}}</h4>
+		<div class="ui attached segment">
+			<div class="enterprise-security-fields tw-mb-4">
+				<div class="field">
+					<label for="allowed_networks">{{ctx.Locale.Tr "enterprise.security.networks"}}</label>
+					<textarea id="allowed_networks" name="allowed_networks" rows="3" maxlength="8192" placeholder="192.0.2.0/24" spellcheck="false" autocapitalize="none" aria-describedby="enterprise-networks-help">{{.SecurityPolicy.AllowedNetworks}}</textarea>
+					<p id="enterprise-networks-help" class="help">{{ctx.Locale.Tr "enterprise.security.networks_help"}}</p>
+				</div>
+				<div class="field">
+					<label for="session_hours">{{ctx.Locale.Tr "enterprise.security.session_hours"}}</label>
+					<input id="session_hours" type="number" name="session_hours" min="0" max="8760" value="{{.SecurityPolicy.SessionHours}}" required aria-describedby="enterprise-session-help">
+					<p id="enterprise-session-help" class="help">{{ctx.Locale.Tr "enterprise.security.session_help"}}</p>
+				</div>
+			</div>
+			<div class="field">
+				<div class="ui checkbox">
+					<input id="block_tokens" type="checkbox" name="block_tokens" aria-describedby="token-help" {{if .SecurityPolicy.BlockTokens}}checked{{end}}>
+					<label for="block_tokens">{{ctx.Locale.Tr "enterprise.security.block_tokens"}}</label>
+				</div>
+				<p class="help" id="token-help">{{ctx.Locale.Tr "enterprise.security.token_scope"}}</p>
+			</div>
+		</div>
+
+		<h4 class="ui top attached header flex-text-block" id="resources">{{svg "octicon-organization"}} {{ctx.Locale.Tr "enterprise.security.resources"}}</h4>
+		<div class="ui attached segment">
+			<div class="field">
+				<div class="ui checkbox">
+					<input id="block_public_repos" type="checkbox" name="block_public_repos" aria-describedby="private-only-help" {{if .SecurityPolicy.BlockPublicRepos}}checked{{end}}>
+					<label for="block_public_repos">{{ctx.Locale.Tr "enterprise.security.private_only"}}</label>
+				</div>
+				<p class="help" id="private-only-help">{{ctx.Locale.Tr "enterprise.security.private_only_help"}}</p>
+			</div>
+			<div class="field">
+				<div class="ui checkbox">
+					<input id="block_external_forks" type="checkbox" name="block_external_forks" {{if .SecurityPolicy.BlockExternalForks}}checked{{end}}>
+					<label for="block_external_forks">{{ctx.Locale.Tr "enterprise.security.no_forks"}}</label>
+				</div>
+			</div>
+			<div class="field">
+				<div class="ui checkbox">
+					<input id="block_external_collaborators" type="checkbox" name="block_external_collaborators" aria-describedby="external-help" {{if .SecurityPolicy.BlockExternalCollaborators}}checked{{end}}>
+					<label for="block_external_collaborators">{{ctx.Locale.Tr "enterprise.security.no_external"}}</label>
+				</div>
+				<p class="help" id="external-help">{{ctx.Locale.Tr "enterprise.security.external_help"}}</p>
+			</div>
+			<div class="field">
+				<div class="ui checkbox">
+					<input id="block_org_departure" type="checkbox" name="block_org_departure" aria-describedby="departure-help" {{if .SecurityPolicy.BlockOrgDeparture}}checked{{end}}>
+					<label for="block_org_departure">{{ctx.Locale.Tr "enterprise.security.restrict_departure"}}</label>
+				</div>
+				<p class="help" id="departure-help">{{ctx.Locale.Tr "enterprise.security.departure_help"}}</p>
+			</div>
+		</div>
+		<div class="ui segment enterprise-policy-save flex-left-right">
+			<span class="text small muted">{{ctx.Locale.Tr "enterprise.security.policy_scope"}}</span>
+			<button type="submit" class="ui primary button">{{ctx.Locale.Tr "enterprise.security.save"}}</button>
+		</div>
+	</form>
+
+	<h4 id="domain" class="ui top attached header flex-text-block">{{svg "octicon-link"}} {{ctx.Locale.Tr "enterprise.security.domain"}}</h4>
+	<div class="ui attached segment">
+		<p>{{ctx.Locale.Tr "enterprise.security.domain_help"}}</p>
+		{{if and .VerifiedDomain .Enterprise.Suspended}}
+			<div class="ui warning message">{{ctx.Locale.Tr "enterprise.security.domain_paused"}}</div>
+		{{end}}
+		{{if .VerifiedDomain}}
+			<div class="flex-left-right">
+				<div class="flex-text-block tw-flex-wrap">
+					<strong class="tw-break-anywhere">{{.VerifiedDomain.Host}}</strong>
+					<span class="ui green basic label">{{ctx.Locale.Tr "enterprise.security.verified"}}</span>
+				</div>
+				<form class="ui form form-fetch-action" action="{{print $security "/domain/remove" $origin}}" method="post">
+					<input type="hidden" name="domain" value="{{.VerifiedDomain.Host}}">
+					<button class="ui basic red small button" type="submit" data-modal-confirm="#remove-domain">{{ctx.Locale.Tr "enterprise.security.unbind"}}</button>
+				</form>
+			</div>
+			<dialog class="modal-dialog" id="remove-domain">
+				<div class="header">
+					{{ctx.Locale.Tr "enterprise.security.unbind"}}
+					<button type="button" class="close-modal"></button>
+				</div>
+				<div class="content tw-break-anywhere">{{ctx.Locale.Tr "enterprise.security.unbind_help" .VerifiedDomain.Host}}</div>
+				{{template "enterprise/security_danger_actions" (ctx.Locale.Tr "enterprise.security.unbind")}}
+			</dialog>
+			<div class="divider"></div>
+		{{end}}
+		{{if .DomainChallenge}}
+			{{$replacing := and .VerifiedDomain (ne .DomainChallenge.Host .VerifiedDomain.Host)}}
+			<div class="flex-text-block tw-flex-wrap tw-mb-3">
+				<strong class="tw-break-anywhere">{{.DomainChallenge.Host}}</strong>
+				{{if not .ChallengeExpired}}<span class="ui basic label">{{ctx.Locale.Tr "enterprise.security.pending"}}</span>{{end}}
+			</div>
+			{{if .ChallengeExpired}}
+				<div class="ui warning message">{{ctx.Locale.Tr "enterprise.security.expired"}}</div>
+			{{else}}
+				<p>{{ctx.Locale.Tr "enterprise.security.proof"}} {{DateUtils.AbsoluteLong .DomainChallenge.ExpiresUnix}}</p>
+				<div class="ui form">
+					<div class="field">
+						<label for="txt_record_name">{{ctx.Locale.Tr "enterprise.security.txt_name"}}</label>
+						<div class="ui fluid action input">
+							<input id="txt_record_name" type="text" readonly value="{{.ChallengeRecord}}">
+							<button type="button" class="ui icon button" aria-label="{{ctx.Locale.Tr "copy"}} {{ctx.Locale.Tr "enterprise.security.txt_name"}}" data-clipboard-target="#txt_record_name">{{svg "octicon-copy" 14}}</button>
+						</div>
+					</div>
+					<div class="field">
+						<label for="txt_record_value">{{ctx.Locale.Tr "enterprise.security.txt_value"}}</label>
+						<div class="ui fluid action input">
+							<input id="txt_record_value" type="text" readonly value="{{.DomainChallenge.Challenge}}">
+							<button type="button" class="ui icon button" aria-label="{{ctx.Locale.Tr "copy"}} {{ctx.Locale.Tr "enterprise.security.txt_value"}}" data-clipboard-target="#txt_record_value">{{svg "octicon-copy" 14}}</button>
+						</div>
+					</div>
+				</div>
+				{{if $replacing}}
+					<dialog class="modal-dialog" id="replace-domain">
+						<div class="header">
+							{{ctx.Locale.Tr "enterprise.security.replace"}}
+							<button type="button" class="close-modal"></button>
+						</div>
+						<div class="content tw-break-anywhere">{{ctx.Locale.Tr "enterprise.security.replace_confirm" .DomainChallenge.Host .VerifiedDomain.Host}}</div>
+						{{template "base/modal_actions_confirm" dict "ModalButtonTypes" "confirm" "ModalButtonOkText" (ctx.Locale.Tr "enterprise.security.replace")}}
+					</dialog>
+				{{end}}
+			{{end}}
+			<div class="flex-text-block tw-flex-wrap tw-mt-3">
+				{{if not .ChallengeExpired}}
+					<button type="button" class="ui primary button link-action" data-url="{{print $security "/domain/verify" $origin}}" {{if $replacing}}data-modal-confirm="#replace-domain"{{end}}>
+						{{if $replacing}}{{ctx.Locale.Tr "enterprise.security.replace"}}{{else}}{{ctx.Locale.Tr "enterprise.security.verify"}}{{end}}
+					</button>
+				{{end}}
+				<form class="ui form form-fetch-action" action="{{print $security "/domain/remove" $origin}}" method="post">
+					<input type="hidden" name="domain" value="{{.DomainChallenge.Host}}">
+					<input type="hidden" name="pending" value="true">
+					<button class="ui basic button" type="submit" {{if not .ChallengeExpired}}data-modal-confirm="{{ctx.Locale.Tr "enterprise.security.cancel_proof" .DomainChallenge.Host}}"{{end}}>{{ctx.Locale.Tr "enterprise.security.cancel_request"}}</button>
+				</form>
+			</div>
+		{{end}}
+		{{if or (not .DomainChallenge) .ChallengeExpired}}
+			{{if .ChallengeExpired}}<div class="divider"></div>{{end}}
+			<form class="ui form form-fetch-action" action="{{print $security "/domain" $origin}}" method="post">
+				<div class="required field">
+					<label for="enterprise_domain">{{ctx.Locale.Tr "enterprise.security.hostname"}}</label>
+					<input id="enterprise_domain" name="domain" type="text" maxlength="253" placeholder="git.example.org" inputmode="url" spellcheck="false" autocapitalize="none" aria-describedby="domain-input-help" required {{if .DomainChallenge}}value="{{.DomainChallenge.Host}}"{{end}}>
+					<p class="help" id="domain-input-help">{{ctx.Locale.Tr "enterprise.security.domain_format"}}</p>
+				</div>
+				<button class="ui button" type="submit">{{ctx.Locale.Tr "enterprise.security.request"}}</button>
+			</form>
+		{{end}}
+	</div>
+
+	<h4 id="danger" class="ui top attached error header flex-text-block">{{svg "octicon-alert"}} {{ctx.Locale.Tr "repo.settings.danger_zone"}}</h4>
+	<div class="ui attached error danger segment">
+		<div class="flex-divided-list items-with-main">
+			<div class="item tw-items-center tw-flex-wrap">
+				<div class="item-main">
+					<div class="item-title">{{ctx.Locale.Tr "enterprise.security.revoke"}}</div>
+					<div class="item-body">{{ctx.Locale.Tr "enterprise.security.revoke_help"}}</div>
+				</div>
+				<div class="item-trailing">
+					<form class="ui form form-fetch-action" action="{{$security}}/revoke" method="post">
+						<button type="submit" class="ui basic red button" data-modal-confirm="#revoke-enterprise-sessions">{{ctx.Locale.Tr "enterprise.security.revoke"}}</button>
+					</form>
+				</div>
+			</div>
+		</div>
+		<dialog class="modal-dialog" id="revoke-enterprise-sessions">
+			<div class="header">
+				{{ctx.Locale.Tr "enterprise.security.revoke"}}
+				<button type="button" class="close-modal"></button>
+			</div>
+			<div class="content tw-break-anywhere">
+				<p>{{ctx.Locale.Tr "enterprise.security.revoke_confirm" .Enterprise.Name}} <code>{{.Enterprise.Slug}}</code></p>
+				<p>{{ctx.Locale.Tr "enterprise.security.revoke_scope"}}</p>
+			</div>
+			{{template "enterprise/security_danger_actions" (ctx.Locale.Tr "enterprise.security.revoke")}}
+		</dialog>
+	</div>
+	<div class="tw-mt-4">
+		<a class="muted flex-text-inline" href="#security-sections">{{svg "octicon-arrow-up" 14}} {{ctx.Locale.Tr "enterprise.security.top"}}</a>
+	</div>
+</div>
+{{template "enterprise/layout_footer" .}}

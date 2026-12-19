@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	enterprise_model "gitea.dev/models/enterprise"
 	"gitea.dev/modules/base"
 	"gitea.dev/modules/htmlutil"
 	"gitea.dev/modules/markup"
@@ -77,6 +78,9 @@ func newFuncMapWebPage() template.FuncMap {
 		},
 		"AppSubUrl": func() string {
 			return setting.AppSubURL
+		},
+		"EnterpriseRoot": func() string {
+			return setting.AppSubURL + enterprise_model.WebPrefix()
 		},
 		"AssetUrlPrefix": func() string {
 			return setting.StaticURLPrefix + "/assets"

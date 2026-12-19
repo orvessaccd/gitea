@@ -36,6 +36,7 @@ func Init(original context.Context) {
 	initBasicTasks()
 	initExtendedTasks()
 	initActionsTasks()
+	registerEnterpriseTasks()
 
 	lock.Lock()
 	for _, task := range tasks {

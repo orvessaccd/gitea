@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"gitea.dev/models/db"
+	"gitea.dev/models/quota"
 	repo_model "gitea.dev/models/repo"
 	user_model "gitea.dev/models/user"
 	"gitea.dev/modules/git"
@@ -82,6 +83,11 @@ func pushQueueHandleUpdates(optsList []*repo_module.PushUpdateOptions) error {
 
 	if err = repo_module.UpdateRepoSize(ctx, repo); err != nil {
 		return fmt.Errorf("failed to update size for repository: %v", err)
+	}
+	if key := optsList[0].QuotaReservation; key != "" {
+		if err := quota.Release(ctx, key); err != nil {
+			log.Error("Release push quota: %v", err)
+		}
 	}
 
 	addTags := make([]string, 0, len(optsList))

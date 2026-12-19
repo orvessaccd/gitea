@@ -444,6 +444,10 @@ func SearchRepo(ctx *context.Context) {
 		ctx.JSON(http.StatusInternalServerError, nil)
 		return
 	}
+	if err := ctx.LoadRepoWebPaths(repos); err != nil {
+		ctx.JSONErrorAuto(err)
+		return
+	}
 
 	ctx.SetTotalCountHeader(count)
 

@@ -1,0 +1,8 @@
+{{template "enterprise/actions_picker" dict "Workflow" false "Targets" .Targets "Editing" .ID}}
+{{if eq .Kind "runner_group"}}
+	<div class="field">
+		<label>{{ctx.Locale.Tr "enterprise.actions.concurrent"}}</label>
+		<input type="number" name="max_concurrent" value="{{.MaxConcurrent}}" min="0" max="10000" required>
+		<p class="help">{{ctx.Locale.Tr "enterprise.actions.concurrent_hint"}}</p>
+	</div>
+{{end}}

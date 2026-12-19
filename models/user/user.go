@@ -184,6 +184,8 @@ type User struct {
 	// * Deploy-key doer needs to bind to the key
 	// * API token doer needs to bind to the token and its scope
 	ExtDoerData ExtDoerData `xorm:"-" json:"-"`
+
+	enterpriseWebPath string `xorm:"-"`
 }
 
 // Meta defines the meta information of a user, to be stored in the K/V table
@@ -347,6 +349,9 @@ func (u *User) SettingsLink() string {
 
 // HomeLink returns the user or organization home page link.
 func (u *User) HomeLink() string {
+	if u.enterpriseWebPath != "" {
+		return u.enterpriseWebPath + "/" + url.PathEscape(u.Name)
+	}
 	return setting.AppSubURL + "/" + url.PathEscape(u.Name)
 }
 
@@ -357,6 +362,9 @@ func (u *User) HTMLURL(ctx context.Context) string {
 
 // OrganisationLink returns the organization sub page link.
 func (u *User) OrganisationLink() string {
+	if u.enterpriseWebPath != "" {
+		return u.HomeLink() + "/-/org"
+	}
 	return setting.AppSubURL + "/org/" + url.PathEscape(u.Name)
 }
 
@@ -651,6 +659,7 @@ var (
 		"user",  // user login/activate/settings, etc
 
 		"explore",
+		"enterprise",
 		"issues",
 		"pulls",
 		"milestones",
@@ -1497,7 +1506,7 @@ func isUserVisibleToViewerCond(viewer *User) builder.Cond {
 			builder.
 				Select("`org_user`.org_id").
 				From("org_user").
-				Where(builder.Eq{"`org_user`.uid": viewer.ID})))
+				Where(builder.Eq{"`org_user`.uid": viewer.ID}))).And(InternalOrgVisibilityCond(viewer))
 }
 
 // IsUserVisibleToViewer check if viewer is able to see user profile
@@ -1510,6 +1519,8 @@ func IsUserVisibleToViewer(ctx context.Context, u, viewer *User) bool {
 	}
 
 	switch u.Visibility {
+	case structs.VisibleTypeInternal:
+		return u.IsOrganization() && InternalOrgVisible(ctx, u.ID, viewer)
 	case structs.VisibleTypePublic:
 		return true
 	case structs.VisibleTypeLimited:

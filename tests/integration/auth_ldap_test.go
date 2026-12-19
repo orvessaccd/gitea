@@ -175,10 +175,10 @@ func (te *ldapTestEnv) setupAuthSource(t *testing.T, params map[string]string) {
 	session := loginUser(t, "user1")
 	existing := &auth_model.Source{Name: params["name"]}
 	if ok, _ := db.GetEngine(t.Context()).Get(existing); ok {
-		req := NewRequestWithValues(t, "POST", fmt.Sprintf("/-/admin/auths/%d", existing.ID), params)
+		req := NewRequestWithValues(t, "POST", fmt.Sprintf("/-/AdminTools/auths/%d", existing.ID), params)
 		session.MakeRequest(t, req, http.StatusOK)
 	} else {
-		req := NewRequestWithValues(t, "POST", "/-/admin/auths/new", params)
+		req := NewRequestWithValues(t, "POST", "/-/AdminTools/auths/new", params)
 		session.MakeRequest(t, req, http.StatusOK)
 	}
 }
@@ -210,7 +210,7 @@ func testLDAPAuthChange(t *testing.T) {
 	te.setupAuthSource(t, te.buildAuthSourcePayload(nil))
 
 	session := loginUser(t, "user1")
-	req := NewRequest(t, "GET", "/-/admin/auths")
+	req := NewRequest(t, "GET", "/-/AdminTools/auths")
 	resp := session.MakeRequest(t, req, http.StatusOK)
 	respStr := resp.Body.String()
 	doc := NewHTMLParser(t, strings.NewReader(respStr))
@@ -283,7 +283,7 @@ func testLDAPUserSyncWithoutAttributeUsername(t *testing.T) {
 
 	adminSession := loginUser(t, "user1")
 	for _, u := range te.gitLDAPUsers {
-		req := NewRequest(t, "GET", "/-/admin/users?q="+u.UserName)
+		req := NewRequest(t, "GET", "/-/AdminTools/users?q="+u.UserName)
 		resp := adminSession.MakeRequest(t, req, http.StatusOK)
 
 		htmlDoc := NewHTMLParser(t, resp.Body)
@@ -493,7 +493,7 @@ func testLDAPPreventInvalidGroupTeamMap(t *testing.T) {
 
 	session := loginUser(t, "user1")
 	payload := te.buildAuthSourcePayload(map[string]string{"group_team_map": `{"NOT_A_VALID_JSON"["MISSING_DOUBLE_POINT"]}`, "group_team_map_removal": ""})
-	req := NewRequestWithValues(t, "POST", "/-/admin/auths/new", payload)
+	req := NewRequestWithValues(t, "POST", "/-/AdminTools/auths/new", payload)
 	session.MakeRequest(t, req, http.StatusBadRequest)
 }
 

@@ -42,13 +42,6 @@ interface Window {
       FolderIcon?: string,
       FolderOpenIcon?: string,
       repoLink?: string,
-      repoActivityTopAuthors?: Array<{
-        avatar_link: string,
-        commits: number,
-        home_link: string,
-        login: string,
-        name: string,
-      }>,
       dashboardRepoList?: Record<string, unknown>,
       projectWorkflows?: import('./components/ProjectWorkflowStore.ts').ProjectWorkflowData,
     },

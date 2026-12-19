@@ -1,0 +1,26 @@
+<div class="ui attached segment">
+	<form class="ui form ignore-dirty flex-text-block tw-flex-wrap" method="get" action="{{.Link}}" role="search">
+		{{range $key, $values := .SearchParams}}
+			<input type="hidden" name="{{$key}}" value="{{index $values 0}}">
+		{{end}}
+		{{if .SelectedFilter}}<input type="hidden" name="{{.FilterName}}" value="{{.SelectedFilter}}">{{end}}
+		<div class="tw-grow tw-basis-56 tw-min-w-0">
+			{{template "shared/search/combo" dict "Value" .Keyword "Placeholder" (ctx.Locale.Tr .SearchPlaceholder)}}
+		</div>
+		{{if .FilterOptions}}
+			<div class="ui dropdown type jump">
+				<span class="text">{{ctx.Locale.Tr .FilterTitle}}</span>
+				{{svg "octicon-triangle-down" 14 "dropdown icon"}}
+				<div class="menu">
+					<a class="{{if not .SelectedFilter}}active {{end}}item" href="{{QueryBuild .ClearSearch "q" .Keyword}}">{{ctx.Locale.Tr "all"}}</a>
+					{{range .FilterOptions}}
+						<a class="{{if eq $.SelectedFilter .Value}}active {{end}}item" href="{{QueryBuild $.ClearSearch "q" $.Keyword $.FilterName .Value}}">{{ctx.Locale.Tr .Label}}</a>
+					{{end}}
+				</div>
+			</div>
+		{{end}}
+		{{if or .Keyword .SelectedFilter}}
+			<a class="muted flex-text-inline" href="{{.ClearSearch}}">{{svg "octicon-x" 14}} {{ctx.Locale.Tr "filter.clear"}}</a>
+		{{end}}
+	</form>
+</div>

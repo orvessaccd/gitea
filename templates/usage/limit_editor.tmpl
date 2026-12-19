@@ -1,0 +1,32 @@
+<template id="usage-edit-rule">
+	<dialog class="modal-dialog usage-policy-dialog">
+		<div class="header">
+			<span class="usage-rule-heading tw-break-anywhere"></span>
+			<button type="button" class="close-modal"></button>
+			<div class="tw-mt-1 tw-text-13 tw-font-normal tw-text-text-light tw-break-anywhere">
+				{{if .Scope.Global}}
+					{{if .Plan}}{{ctx.Locale.Tr "usage.policy.from_plan" .Plan}}{{else}}{{ctx.Locale.Tr "usage.site_defaults"}}{{end}}
+				{{else if .Scope.Child}}
+					{{.Scope.Name}} / {{if .Scope.ChildName}}{{.Scope.ChildName}}{{else}}{{ctx.Locale.Tr "usage.for_organization" .Scope.Child}}{{end}}
+				{{else}}
+					{{ctx.Locale.Tr (print "usage." .Scope.Kind)}} · {{.Scope.Name}}
+				{{end}}
+			</div>
+		</div>
+		<form class="ui form form-fetch-action" action="{{.Scope.URL}}" method="post">
+			{{template "usage/post_inputs" dict "Scope" .Scope "Tab" .Tab "Page" .Page "PageSize" .PageSize "OrgPicker" .OrgPicker "SelectResource" true}}
+			<input type="hidden" name="operation" value="policy">
+			<input type="hidden" name="resource">
+			<input type="hidden" class="usage-rule-info">
+			{{if .Scope.Global}}<input type="hidden" name="plan" value="{{.Plan}}">{{end}}
+			{{range $key, $values := .PolicyOrigin}}<input type="hidden" name="{{$key}}" value="{{index $values 0}}">{{end}}
+			{{if .Category}}<input type="hidden" name="category" value="{{.Category}}">{{end}}
+			{{if .Keyword}}<input type="hidden" name="q" value="{{.Keyword}}">{{end}}
+			<div data-global-init="initUsagePolicy" data-locale="{{JsonUtils.EncodeToString .PolicyLocale}}"
+				data-scope="{{if .Scope.Global}}{{if .Plan}}plan{{else}}site{{end}}{{else if .Scope.Child}}child{{else}}account{{end}}"
+				data-max-retention="{{.MaxRetentionDays}}" data-hooks="{{JsonUtils.EncodeToString .PolicyHooks}}">
+				<div class="content"><span class="is-loading"></span></div>
+			</div>
+		</form>
+	</dialog>
+</template>

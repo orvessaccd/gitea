@@ -10,6 +10,7 @@ import (
 
 	"gitea.dev/models/db"
 	org_model "gitea.dev/models/organization"
+	"gitea.dev/models/unit"
 	user_model "gitea.dev/models/user"
 
 	"xorm.io/builder"
@@ -120,6 +121,8 @@ func (env *accessibleReposEnv) cond() builder.Cond {
 	cond := builder.NewCond()
 	if env.team != nil {
 		cond = cond.And(builder.Eq{"team_repo.team_id": env.team.ID})
+	} else if env.org.Visibility.IsInternal() {
+		cond = cond.And(builder.Eq{"`repository`.owner_id": env.org.ID}, AccessibleRepositoryCondition(env.user, unit.TypeInvalid))
 	} else {
 		if env.user == nil || !env.user.IsRestricted {
 			cond = cond.Or(builder.Eq{

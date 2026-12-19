@@ -10,3 +10,89 @@
   white-space: nowrap;
   color: var(--color-text-light-3);
 }
+
+.ui.container.org-enterprise-header {
+  --org-brand: var(--color-primary);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--page-spacing);
+  margin-top: var(--page-spacing);
+}
+
+.org-enterprise-header .org-parent-trail {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-block) var(--page-spacing);
+  padding: var(--gap-block) 0.75rem;
+  border-inline-start: 3px solid var(--org-brand);
+  border-radius: var(--border-radius-medium);
+  background: color-mix(in srgb, var(--org-brand) 7%, var(--color-box-header));
+}
+
+.org-enterprise-header .org-parent-trail > a:first-child {
+  flex: 1;
+  min-width: min(12rem, 100%);
+}
+
+.org-enterprise-header .org-profile-avatar {
+  position: relative;
+  align-self: start;
+  padding: 3px;
+  border: 1px solid color-mix(in srgb, var(--org-brand) 45%, var(--color-secondary));
+  border-radius: 12px;
+}
+
+.org-enterprise-header .org-enterprise-badge {
+  position: absolute;
+  bottom: -4px;
+  inset-inline-end: -4px;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--color-body);
+  background: color-mix(in srgb, var(--org-brand) 24%, var(--color-box-header));
+  color: var(--color-text);
+  display: grid;
+  place-items: center;
+  border-radius: var(--border-radius-medium);
+}
+
+.org-enterprise-header .org-profile-avatar img {
+  display: block;
+  border-radius: 8px;
+}
+
+.org-enterprise-header .ui.label.org-visibility {
+  color: var(--color-text);
+  border-color: color-mix(in srgb, var(--org-brand) 30%, var(--color-secondary));
+  background: color-mix(in srgb, var(--org-brand) 8%, var(--color-box-body));
+}
+
+.org-enterprise-header .org-profile-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-block) var(--page-spacing);
+}
+
+@media (max-width: 767.98px) {
+  .ui.container.org-enterprise-header {
+    gap: 0.75rem;
+  }
+
+  .org-enterprise-header .org-profile-avatar img {
+    width: 48px;
+    height: 48px;
+  }
+
+  .org-enterprise-header .org-profile-avatar .org-enterprise-badge {
+    width: 20px;
+    height: 20px;
+  }
+
+  .org-enterprise-header .ui.header {
+    flex-wrap: wrap;
+    gap: var(--gap-block);
+  }
+}

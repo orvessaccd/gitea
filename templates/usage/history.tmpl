@@ -1,0 +1,42 @@
+<h4 class="ui top attached header flex-left-right tw-flex-wrap tw-gap-2">
+	<span>{{ctx.Locale.Tr "usage.tab.history"}} ({{ctx.Locale.Tr "admin.total" .Total}})</span>
+	{{template "usage/page_info" .}}
+</h4>
+<div class="ui attached segment">
+	<div class="flex-divided-list items-with-main">
+		{{range .Changes}}
+			<div class="item">
+				<div class="item-main">
+					<div class="item-title tw-flex-wrap">
+						#{{.ID}} · <code>{{.Action}}</code>
+						{{if .Resource}} · {{ctx.Locale.Tr (print "usage.resource." .Resource)}}{{end}}
+					</div>
+					<div class="item-body tw-flex-wrap">
+						{{template "usage/account_id" .}} · {{ctx.Locale.Tr "usage.actor"}} {{.ActorID}} · {{DateUtils.FullTime .CreatedUnix}}
+					</div>
+					{{if and .EffectiveUnix (ne .EffectiveUnix .CreatedUnix)}}
+						<div class="text small muted">{{ctx.Locale.Tr "usage.effective"}} {{DateUtils.FullTime .EffectiveUnix}}</div>
+					{{end}}
+					<div class="tw-break-anywhere">{{.Reason}}</div>
+					{{$values := index $.ChangeAmounts .ID}}
+					{{if or $values.Before $values.After}}
+						<div class="flex-text-block tw-flex-wrap tw-mt-1">
+							{{if $values.Before}}<span>{{ctx.Locale.Tr "usage.before"}} <strong>{{$values.Before}}</strong></span>{{end}}
+							{{if and $values.Before $values.After}}{{svg "octicon-arrow-right" 14}}{{end}}
+							{{if $values.After}}<span>{{ctx.Locale.Tr "usage.after"}} <strong>{{$values.After}}</strong></span>{{end}}
+						</div>
+					{{end}}
+					{{if or .Before .After}}
+						<details class="tw-mt-2">
+							<summary class="tw-cursor-pointer">{{ctx.Locale.Tr "usage.details"}}</summary>
+							<div class="tw-break-anywhere">{{ctx.Locale.Tr "usage.before"}} · <code>{{if .Before}}{{.Before}}{{else}}—{{end}}</code></div>
+							<div class="tw-break-anywhere">{{ctx.Locale.Tr "usage.after"}} · <code>{{if .After}}{{.After}}{{else}}—{{end}}</code></div>
+						</details>
+					{{end}}
+				</div>
+			</div>
+		{{else}}
+			<div class="tw-text-center">{{ctx.Locale.Tr "no_results_found"}}</div>
+		{{end}}
+	</div>
+</div>

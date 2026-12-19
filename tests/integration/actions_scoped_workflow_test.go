@@ -87,10 +87,10 @@ func TestActionsScopedWorkflows(t *testing.T) {
 			source := createTestRepo(t, "sw-trigger-source", false)
 			// commit the scoped workflow BEFORE registering so the source's own push does not self-trigger.
 			createRepoWorkflowFile(t, user2, user2Token, source, ".gitea/scoped_workflows/push.yaml", scopedPushWorkflow)
-			adminAdd := NewRequestWithValues(t, "POST", "/-/admin/actions/scoped-workflows/add", map[string]string{"repo_name": source.FullName()})
+			adminAdd := NewRequestWithValues(t, "POST", "/-/AdminTools/actions/scoped-workflows/add", map[string]string{"repo_name": source.FullName()})
 			adminSession.MakeRequest(t, adminAdd, http.StatusOK)
 			t.Cleanup(func() {
-				rm := NewRequestWithValues(t, "POST", "/-/admin/actions/scoped-workflows/remove", map[string]string{"repo_id": strconv.FormatInt(source.ID, 10)})
+				rm := NewRequestWithValues(t, "POST", "/-/AdminTools/actions/scoped-workflows/remove", map[string]string{"repo_id": strconv.FormatInt(source.ID, 10)})
 				adminSession.MakeRequest(t, rm, http.StatusOK)
 			})
 			unittest.AssertExistsAndLoadBean(t, &actions_model.ActionScopedWorkflowSource{OwnerID: 0, SourceRepoID: source.ID})

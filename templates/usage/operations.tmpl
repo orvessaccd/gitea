@@ -1,0 +1,81 @@
+<h4 class="ui top attached header flex-left-right tw-flex-wrap tw-gap-2">
+	<span>{{ctx.Locale.Tr "usage.flow.correction"}}</span>
+	<a class="ui small basic button" href="{{QueryBuild .Scope.URL "tab" "events" "month" .Month "resource" .Resource}}">{{svg "octicon-list-unordered"}} {{ctx.Locale.Tr "usage.tab.events"}}</a>
+</h4>
+<div class="ui attached segment">
+	<div class="flex-text-block tw-flex-wrap tw-break-anywhere">
+		{{ctx.Locale.Tr "usage.flow.target"}} <strong>{{.Scope.AdjustmentTarget}}</strong>
+		<a href="{{QueryBuild .Scope.URL "tab" "adjustments" "resource" .Resource "compose" "1"}}">{{ctx.Locale.Tr "usage.flow.adjust"}}</a>
+	</div>
+	<p class="help">{{ctx.Locale.Tr "usage.flow.record_help"}}</p>
+</div>
+<details class="ui attached segment usage-fold usage-adjustment" name="usage-actions">
+	<summary>{{ctx.Locale.Tr "usage.add_usage"}}<span class="usage-action-help">{{ctx.Locale.Tr "usage.flow.add_help"}}</span></summary>
+	<form class="ui form form-fetch-action" action="{{.Scope.URL}}" method="post" data-global-init="initUsageAdjustmentForm" data-flow="add">
+		{{template "usage/post_inputs" dict "Scope" .Scope "Tab" .Tab "Month" .Month "SelectResource" true}}
+		<input type="hidden" name="operation" value="add_usage">
+		{{template "usage/adjustment_amount" dict "Selected" .Resource "Resources" .CorrectionResources "Units" .GrantUnits "Label" "usage.flow.positive_usage"}}
+		<div class="usage-adjustment-fields">
+			<div class="required field">
+				<label for="usage-at">{{ctx.Locale.Tr "usage.timestamp"}} (UTC)</label>
+				<input type="datetime-local" name="at" id="usage-at" required>
+			</div>
+			<div class="required field">
+				<label for="usage-key">{{ctx.Locale.Tr "usage.flow.key"}}</label>
+				<input type="text" name="key" id="usage-key" maxlength="128" pattern="[A-Za-z0-9_.:\-]+" required>
+				<p class="help">{{ctx.Locale.Tr "usage.key_help"}}</p>
+			</div>
+		</div>
+		<div class="field">
+			<label for="usage-consumer">{{ctx.Locale.Tr "usage.consumer"}}</label>
+			<input type="number" name="consumer_id" id="usage-consumer" min="1">
+			<p class="help">{{ctx.Locale.Tr "usage.consumer_help"}}</p>
+		</div>
+		{{template "usage/reason"}}
+		<div class="flex-text-block tw-flex-wrap">
+			<button type="submit" class="ui primary button" data-modal-confirm-header="{{ctx.Locale.Tr "usage.flow.confirm_add" .Scope.AdjustmentTarget}}" data-modal-confirm-content="{{ctx.Locale.Tr "usage.confirm_add"}}">{{ctx.Locale.Tr "usage.add_usage"}}</button>
+			<button type="reset" class="ui button">{{ctx.Locale.Tr "cancel"}}</button>
+		</div>
+	</form>
+</details>
+<details class="ui attached segment usage-fold usage-adjustment" name="usage-actions"{{if .LookupEvent}} open{{end}}>
+	<summary>{{ctx.Locale.Tr "usage.reverse"}}<span class="usage-action-help">{{ctx.Locale.Tr "usage.flow.reverse_help"}}</span></summary>
+	{{template "usage/reversal" .}}
+</details>
+<details class="ui attached segment usage-fold usage-adjustment" name="usage-actions">
+	<summary>{{ctx.Locale.Tr "usage.recalculate"}}<span class="usage-action-help">{{ctx.Locale.Tr "usage.flow.rebuild_help"}}</span></summary>
+	<form class="ui form form-fetch-action" action="{{.Scope.URL}}" method="post" data-global-init="initUsageAdjustmentForm" data-flow="month">
+		<input type="hidden" name="target" value="{{.Scope.Target}}">
+		<input type="hidden" name="tab" value="{{.Tab}}">
+		<input type="hidden" name="resource" value="{{.Resource}}">
+		<input type="hidden" name="operation" value="recalculate">
+		<div class="required field">
+			<label>{{ctx.Locale.Tr "usage.month"}}</label>
+			{{template "usage/period" .}}
+		</div>
+		{{template "usage/reason"}}
+		<div class="flex-text-block tw-flex-wrap">
+			<button type="submit" class="ui primary button" data-modal-confirm-header="{{ctx.Locale.Tr "usage.flow.confirm_month" .Scope.AdjustmentTarget}}" data-modal-confirm-content="{{.Month}}">{{svg "octicon-sync"}} {{ctx.Locale.Tr "usage.recalculate"}}</button>
+			<button type="reset" class="ui button">{{ctx.Locale.Tr "cancel"}}</button>
+		</div>
+	</form>
+</details>
+{{if .Inventory}}
+	<details class="ui attached segment usage-fold usage-adjustment" name="usage-actions">
+		<summary>{{ctx.Locale.Tr "usage.inventory"}}<span class="usage-action-help">{{ctx.Locale.Tr "usage.flow.inventory_help"}}</span></summary>
+		{{if .Inventory.StartedUnix}}
+			<p>{{ctx.Locale.Tr "usage.since"}} {{DateUtils.FullTime .Inventory.StartedUnix}} · {{ctx.Locale.Tr "usage.inventory_checked"}} {{DateUtils.FullTime .Inventory.CheckedUnix}}</p>
+		{{else}}
+			<p>{{ctx.Locale.Tr "usage.baseline_pending"}}</p>
+		{{end}}
+		<form class="ui form form-fetch-action" action="{{.Scope.URL}}" method="post" data-global-init="initUsageAdjustmentForm">
+			{{template "usage/post_inputs" .}}
+			<input type="hidden" name="operation" value="inventory">
+			{{template "usage/reason"}}
+			<div class="flex-text-block tw-flex-wrap">
+				<button type="submit" class="ui primary button" data-modal-confirm-header="{{ctx.Locale.Tr "usage.flow.confirm_inventory" .Scope.AdjustmentTarget}}" data-modal-confirm-content="{{ctx.Locale.Tr "usage.flow.inventory_help"}}">{{svg "octicon-sync"}} {{ctx.Locale.Tr "usage.refresh_inventory"}}</button>
+				<button type="reset" class="ui button">{{ctx.Locale.Tr "cancel"}}</button>
+			</div>
+		</form>
+	</details>
+{{end}}

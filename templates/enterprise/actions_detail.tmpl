@@ -1,0 +1,21 @@
+{{template "enterprise/layout_head" .}}
+{{template "enterprise/actions_nav" .}}
+{{$share := index .Shares 0}}
+<div class="enterprise-actions">
+	<h4 class="ui top attached header flex-left-right">
+		<span class="tw-break-anywhere">{{$share.Name}}</span>
+		<a class="muted flex-text-inline" href="{{.ActionParent}}">{{svg "octicon-arrow-left"}} {{ctx.Locale.Tr (printf "enterprise.actions.%s" .ActionKind)}}</a>
+	</h4>
+	{{if .ActionsCleanup}}
+		<div class="ui attached warning message">{{ctx.Locale.Tr "enterprise.actions.cleanup"}}</div>
+	{{end}}
+	<div class="ui attached segment flex-relaxed-list">
+		{{if eq .ActionView "runners"}}
+			{{template "enterprise/actions_runners" dict "Share" $share "Post" .ActionReturn}}
+		{{else}}
+			{{template "enterprise/actions_grants" $share}}
+		{{end}}
+	</div>
+</div>
+{{template "base/paginate" .}}
+{{template "enterprise/layout_footer" .}}

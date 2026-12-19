@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"gitea.dev/models/db"
+	"gitea.dev/models/quota"
 	"gitea.dev/models/unit"
 	user_model "gitea.dev/models/user"
 	"gitea.dev/modules/container"
@@ -181,7 +182,20 @@ func UpdateReleaseNumCommits(ctx context.Context, rel *Release) error {
 
 // AddReleaseAttachments adds a release attachments
 func AddReleaseAttachments(ctx context.Context, releaseID int64, attachmentUUIDs []string) (err error) {
+	if len(attachmentUUIDs) == 0 {
+		return nil
+	}
+	return db.WithTx(ctx, func(ctx context.Context) error {
+		return addReleaseAttachments(ctx, releaseID, attachmentUUIDs)
+	})
+}
+
+func addReleaseAttachments(ctx context.Context, releaseID int64, attachmentUUIDs []string) error {
 	rel, err := GetReleaseByID(ctx, releaseID)
+	if err != nil {
+		return err
+	}
+	ownerID, err := quota.LockRepositoryInventory(ctx, rel.RepoID)
 	if err != nil {
 		return err
 	}
@@ -207,6 +221,9 @@ func AddReleaseAttachments(ctx context.Context, releaseID int64, attachmentUUIDs
 		if attachments[i].RepoID != rel.RepoID {
 			return util.NewPermissionDeniedErrorf("attachment belongs to different repository")
 		}
+		if err := quota.CheckItem(ctx, ownerID, "release_bytes", attachments[i].Size); err != nil {
+			return err
+		}
 		attachments[i].ReleaseID = releaseID
 		// No assign value could be 0, so ignore AllCols().
 		if _, err = db.GetEngine(ctx).ID(attachments[i].ID).Cols("release_id").Update(attachments[i]); err != nil {
@@ -214,7 +231,11 @@ func AddReleaseAttachments(ctx context.Context, releaseID int64, attachmentUUIDs
 		}
 	}
 
-	return err
+	origin := quota.Event{OwnerID: ownerID, RepoID: rel.RepoID, Source: "attachment:release"}
+	if len(attachments) == 1 {
+		origin.ObjectKind, origin.ObjectID = "release_attachment", attachments[0].ID
+	}
+	return quota.RefreshInventoryFor(ctx, origin, true, "attachment_bytes", "release_bytes", "attachment_count", "release_count")
 }
 
 // GetRelease returns release by given ID.

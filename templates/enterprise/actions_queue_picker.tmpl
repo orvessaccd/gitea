@@ -1,0 +1,46 @@
+{{template "enterprise/layout_head" .}}
+{{template "enterprise/actions_nav" .}}
+{{$owner := eq .QueuePick "owner"}}
+{{$base := print .Enterprise.Link "/actions/queue"}}
+{{$pick := QueryBuild $base "status" .QueueStatus}}
+<h4 class="ui top attached header flex-left-right">
+	<span>{{if $owner}}{{ctx.Locale.Tr "repo.owner"}}{{else}}{{ctx.Locale.Tr "repository"}}{{end}} <span class="ui small label">{{.Total}}</span></span>
+	<a class="muted flex-text-inline" href="{{.QueueReturn}}">{{svg "octicon-arrow-left"}} {{ctx.Locale.Tr "actions.job_queue.title"}}</a>
+</h4>
+<div class="ui attached segment">
+	<form class="ui form ignore-dirty flex-text-block" role="search" action="{{$base}}">
+		<input type="hidden" name="pick" value="{{.QueuePick}}">
+		<input type="hidden" name="queue_page" value="{{.QueuePage}}">
+		{{if .QueueOwnerID}}<input type="hidden" name="owner_id" value="{{.QueueOwnerID}}">{{end}}
+		{{if .QueueRepoID}}<input type="hidden" name="repo_id" value="{{.QueueRepoID}}">{{end}}
+		{{if .QueueStatus}}<input type="hidden" name="status" value="{{.QueueStatus}}">{{end}}
+		<div class="tw-grow tw-min-w-0">{{template "shared/search/combo" dict "Value" .QueueKeyword "Placeholder" (ctx.Locale.Tr (Iif $owner "search.org_kind" "search.repo_kind"))}}</div>
+		{{if .QueueKeyword}}
+			<a class="muted flex-text-inline" href="{{QueryBuild .QueueReturn "page" "" "pick" .QueuePick "queue_page" .QueuePage}}">{{svg "octicon-x" 14}} {{ctx.Locale.Tr "filter.clear"}}</a>
+		{{end}}
+	</form>
+</div>
+<div class="ui attached segment">
+	<div class="flex-divided-list">
+		{{if $owner}}
+			<a class="item" href="{{$pick}}">{{ctx.Locale.Tr "actions.job_queue.filter_owner_no_select"}}</a>
+			{{range .QueueOwners}}
+				<a class="item flex-text-block tw-break-anywhere" href="{{QueryBuild $pick "owner_id" .ID}}">
+					{{svg "octicon-organization"}} {{.Name}} {{if eq .ID $.QueueOwnerID}}{{svg "octicon-check"}}{{end}}
+				</a>
+			{{end}}
+		{{else}}
+			<a class="item" href="{{QueryBuild $pick "owner_id" .QueueOwnerID}}">{{ctx.Locale.Tr "actions.job_queue.filter_repo_no_select"}}</a>
+			{{range .QueueRepos}}
+				<a class="item flex-text-block tw-break-anywhere" href="{{QueryBuild $pick "owner_id" $.QueueOwnerID "repo_id" .ID}}">
+					{{svg "octicon-repo"}} {{.FullName}} {{if eq .ID $.QueueRepoID}}{{svg "octicon-check"}}{{end}}
+				</a>
+			{{end}}
+		{{end}}
+		{{if not (or .QueueOwners .QueueRepos)}}
+			<div class="empty-placeholder">{{if .QueueKeyword}}{{ctx.Locale.Tr "search.no_results"}}{{else}}{{ctx.Locale.Tr "actions.job_queue.no_jobs"}}{{end}}</div>
+		{{end}}
+	</div>
+</div>
+{{template "base/paginate" .}}
+{{template "enterprise/layout_footer" .}}

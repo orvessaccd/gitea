@@ -9,7 +9,6 @@ import (
 
 	"gitea.dev/models/webhook"
 	"gitea.dev/modules/optional"
-	"gitea.dev/modules/setting"
 	api "gitea.dev/modules/structs"
 	"gitea.dev/modules/util"
 	"gitea.dev/modules/web"
@@ -71,7 +70,7 @@ func ListHooks(ctx *context.APIContext) {
 	}
 	hooks := make([]*api.Hook, len(sysHooks))
 	for i, hook := range sysHooks {
-		h, err := webhook_service.ToHook(setting.AppURL+"/-/admin", hook)
+		h, err := webhook_service.ToAdminHook(hook)
 		if err != nil {
 			ctx.APIErrorInternal(err)
 			return
@@ -111,7 +110,7 @@ func GetHook(ctx *context.APIContext) {
 		}
 		return
 	}
-	h, err := webhook_service.ToHook("/-/admin/", hook)
+	h, err := webhook_service.ToAdminHook(hook)
 	if err != nil {
 		ctx.APIErrorInternal(err)
 		return

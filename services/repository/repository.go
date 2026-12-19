@@ -12,6 +12,7 @@ import (
 	activities_model "gitea.dev/models/activities"
 	audit_model "gitea.dev/models/audit"
 	"gitea.dev/models/db"
+	enterprise_model "gitea.dev/models/enterprise"
 	issues_model "gitea.dev/models/issues"
 	"gitea.dev/models/organization"
 	access_model "gitea.dev/models/perm/access"
@@ -115,6 +116,7 @@ func PushCreateRepo(ctx context.Context, authUser, owner *user_model.User, repoN
 
 // Init start repository service
 func Init(ctx context.Context) error {
+	notify_service.RegisterNotifier(&activityNotifier{})
 	licenseUpdaterQueue = queue.CreateUniqueQueue(graceful.GetManager().ShutdownContext(), "repo_license_updater", repoLicenseUpdater)
 	if licenseUpdaterQueue == nil {
 		return errors.New("unable to create repo_license_updater queue")
@@ -152,6 +154,9 @@ func MakeRepoPrivate(ctx context.Context, repo *repo_model.Repository, private b
 
 func setRepoVisibility(ctx context.Context, repo *repo_model.Repository, private bool) (err error) {
 	return db.WithTx(ctx, func(ctx context.Context) error {
+		if err := enterprise_model.CheckRepoVisibility(ctx, repo.OwnerID, private); err != nil {
+			return err
+		}
 		repo.IsPrivate = private
 		if err := repo_model.UpdateRepositoryColsNoAutoTime(ctx, repo, "is_private"); err != nil {
 			return err
@@ -188,7 +193,7 @@ func setRepoVisibility(ctx context.Context, repo *repo_model.Repository, private
 		}
 
 		shouldUpdateForks := private
-		if !private && repo.Owner.Visibility != structs.VisibleTypePrivate {
+		if !private && !repo.Owner.Visibility.IsPrivate() && !repo.Owner.Visibility.IsInternal() {
 			shouldUpdateForks = true
 		}
 		if shouldUpdateForks {
@@ -266,6 +271,11 @@ func CheckDaemonExportOK(ctx context.Context, repo *repo_model.Repository) error
 
 // updateRepository updates a repository with db context
 func updateRepository(ctx context.Context, repo *repo_model.Repository, visibilityChanged bool) (err error) {
+	if visibilityChanged {
+		if err := enterprise_model.CheckRepoVisibility(ctx, repo.OwnerID, repo.IsPrivate); err != nil {
+			return err
+		}
+	}
 	repo.LowerName = strings.ToLower(repo.Name)
 
 	e := db.GetEngine(ctx)
@@ -318,7 +328,7 @@ func updateRepository(ctx context.Context, repo *repo_model.Repository, visibili
 			return fmt.Errorf("getRepositoriesByForkID: %w", err)
 		}
 		for i := range forkRepos {
-			forkRepos[i].IsPrivate = repo.IsPrivate || repo.Owner.Visibility == structs.VisibleTypePrivate
+			forkRepos[i].IsPrivate = repo.IsPrivate || repo.Owner.Visibility.IsPrivate() || repo.Owner.Visibility.IsInternal()
 			if err = updateRepository(ctx, forkRepos[i], true); err != nil {
 				return fmt.Errorf("updateRepository[%d]: %w", forkRepos[i].ID, err)
 			}

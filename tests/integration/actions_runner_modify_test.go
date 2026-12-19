@@ -49,7 +49,7 @@ func TestActionsRunnerModify(t *testing.T) {
 
 	_ = actions_model.CreateRunner(ctx, &actions_model.ActionRunner{Name: "global-runner", TokenHash: "d", UUID: "d"})
 	globalRunner := unittest.AssertExistsAndLoadBean(t, &actions_model.ActionRunner{Name: "global-runner"})
-	adminWebURL := "/-/admin/actions/runners"
+	adminWebURL := "/-/AdminTools/actions/runners"
 
 	sessionAdmin := loginUser(t, "user1")
 	sessionUser2 := loginUser(t, user2.Name)
@@ -220,7 +220,7 @@ func TestActionsRunnerModify(t *testing.T) {
 
 	t.Run("RunnerGroups", func(t *testing.T) {
 		defer test.MockVariableValue(&setting.Audit.RecordOutput, setting.AuditRecordOutputDatabase)()
-		adminGroupsURL := "/-/admin/actions/runner-groups"
+		adminGroupsURL := "/-/AdminTools/actions/runner-groups"
 		orgGroupsURL := "/org/org3/settings/actions/runner-groups"
 
 		sessionAdmin.MakeRequest(t, NewRequestWithValues(t, "POST", adminGroupsURL, map[string]string{"name": "gpu"}), http.StatusOK)

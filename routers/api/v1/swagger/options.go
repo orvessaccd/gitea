@@ -16,6 +16,27 @@ import (
 // swagger:parameters parameterBodies
 type swaggerParameterBodies struct {
 	// in:body
+	AddQuotaEventOption api.AddQuotaEventOption
+	// in:body
+	ReverseQuotaEventOption api.ReverseQuotaEventOption
+	// in:body
+	SetQuotaPolicyOption api.SetQuotaPolicyOption
+	// in:body
+	AssignQuotaPlanOption api.AssignQuotaPlanOption
+	// in:body
+	CreateQuotaGrantOption api.CreateQuotaGrantOption
+	// in:body
+	ReviewQuotaGrantOption api.ReviewQuotaGrantOption
+	// in:body
+	RecalculateQuotaOption api.RecalculateQuotaOption
+	// in:body
+	QuotaTrafficEvent api.QuotaTrafficEvent
+	// in:body
+	SetQuotaRunnerRateOption api.SetQuotaRunnerRateOption
+	// in:body
+	DeleteQuotaRunnerRateOption api.DeleteQuotaRunnerRateOption
+
+	// in:body
 	AddCollaboratorOption api.AddCollaboratorOption
 
 	// in:body

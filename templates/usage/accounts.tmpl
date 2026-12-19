@@ -1,0 +1,58 @@
+<h4 class="ui top attached header flex-left-right tw-flex-wrap tw-gap-2">
+	<span>{{ctx.Locale.Tr "usage.tab.accounts"}} ({{ctx.Locale.Tr "admin.total" .Total}})</span>
+	{{template "usage/page_info" .}}
+</h4>
+<div class="ui attached segment">
+	<div class="ui small compact menu tw-mb-3" aria-label="{{ctx.Locale.Tr "usage.kind"}}">
+		<a class="item {{if eq .Kind "user"}}active{{end}}" href="{{QueryBuild .Link "tab" "accounts" "kind" "user" "q" .Keyword "page_size" .PageSize}}">{{ctx.Locale.Tr "usage.user"}}</a>
+		<a class="item {{if eq .Kind "organization"}}active{{end}}" href="{{QueryBuild .Link "tab" "accounts" "kind" "organization" "q" .Keyword "page_size" .PageSize}}">{{ctx.Locale.Tr "usage.organization"}}</a>
+		<a class="item {{if eq .Kind "enterprise"}}active{{end}}" href="{{QueryBuild .Link "tab" "accounts" "kind" "enterprise" "q" .Keyword "page_size" .PageSize}}">{{ctx.Locale.Tr "usage.enterprise"}}</a>
+	</div>
+	<form class="ui form ignore-dirty flex-text-block tw-flex-wrap tw-gap-2">
+		{{template "usage/inputs" .}}
+		<input type="hidden" name="kind" value="{{.Kind}}">
+		<select class="ui dropdown" name="status" aria-label="{{ctx.Locale.Tr "usage.status"}}">
+			<option value="">{{ctx.Locale.Tr "usage.all_statuses"}}</option>
+			{{if eq .Kind "organization"}}
+				<option value="standalone"{{if eq .Status "standalone"}} selected{{end}}>{{ctx.Locale.Tr "usage.org.standalone"}}</option>
+				<option value="linked"{{if eq .Status "linked"}} selected{{end}}>{{ctx.Locale.Tr "usage.org.linked"}}</option>
+			{{else}}
+				<option value="active"{{if eq .Status "active"}} selected{{end}}>{{ctx.Locale.Tr "usage.active"}}</option>
+				<option value="inactive"{{if eq .Status "inactive"}} selected{{end}}>{{ctx.Locale.Tr "usage.inactive"}}</option>
+			{{end}}
+		</select>
+		<div class="tw-grow">
+			{{template "shared/search/combo" dict "Value" .Keyword}}
+		</div>
+	</form>
+</div>
+<div class="ui attached table segment tw-overflow-x-auto">
+	<table class="ui very basic striped table unstackable">
+		<thead><tr>
+			<th>ID</th>
+			<th>{{ctx.Locale.Tr "usage.account"}}</th>
+			<th class="right aligned">{{ctx.Locale.Tr "usage.admin"}}</th>
+		</tr></thead>
+		<tbody>
+			{{range .Accounts}}
+				<tr>
+					<td>{{.ID}}</td>
+					<td class="tw-break-anywhere">
+						<a href="{{.URL}}">{{.Name}}</a>
+						{{if .Inactive}}<span class="ui basic label">{{ctx.Locale.Tr "usage.inactive"}}</span>{{end}}
+						{{if and .Display (ne .Display .Name)}}<div class="text small muted">{{.Display}}</div>{{end}}
+					</td>
+					<td class="right aligned">
+						<div class="ui small basic buttons usage-account-actions">
+							<a class="ui button" href="{{.URL}}" aria-label="{{ctx.Locale.Tr "usage.tab.summary"}}" data-tooltip-content="{{ctx.Locale.Tr "usage.tab.summary"}}">{{svg "octicon-graph"}} <span class="not-mobile">{{ctx.Locale.Tr "usage.view_usage"}}</span></a>
+							<a class="ui button" href="{{QueryBuild .URL "tab" "policies"}}" aria-label="{{ctx.Locale.Tr "usage.tab.policies"}}" data-tooltip-content="{{ctx.Locale.Tr "usage.tab.policies"}}">{{svg "octicon-gear"}} <span class="not-mobile">{{ctx.Locale.Tr "usage.edit_limits"}}</span></a>
+							<a class="ui button" href="{{QueryBuild .URL "tab" "adjustments" "compose" "1"}}" aria-label="{{ctx.Locale.Tr "usage.adjust"}}" data-tooltip-content="{{ctx.Locale.Tr "usage.adjust"}}">{{svg "octicon-plus"}} <span class="not-mobile">{{ctx.Locale.Tr "usage.adjust_short"}}</span></a>
+						</div>
+					</td>
+				</tr>
+			{{else}}
+				<tr><td colspan="3" class="tw-text-center">{{ctx.Locale.Tr "no_results_found"}}</td></tr>
+			{{end}}
+		</tbody>
+	</table>
+</div>

@@ -8,14 +8,13 @@ import (
 	"fmt"
 	"io"
 	"net/url"
-	"os"
 
 	"gitea.dev/modules/lfstransfer/backend"
 
 	"github.com/charmbracelet/git-lfs-transfer/transfer"
 )
 
-func Main(ctx context.Context, ownerName, repoName, verb, token string) error {
+func Main(ctx context.Context, ownerName, repoName, verb, token string, stdin io.Reader, stdout io.Writer) error {
 	logger := newLogger()
 	backendReqPath := fmt.Sprintf("api/internal/repo/%s/%s.git/info/lfs", url.PathEscape(ownerName), url.PathEscape(repoName))
 	giteaBackend, err := backend.New(ctx, backendReqPath, verb, token, logger)
@@ -23,7 +22,7 @@ func Main(ctx context.Context, ownerName, repoName, verb, token string) error {
 		return err
 	}
 
-	pktLine, p := newProcessor(os.Stdin, os.Stdout, giteaBackend, logger)
+	pktLine, p := newProcessor(stdin, stdout, giteaBackend, logger)
 	for _, cap := range backend.Capabilities {
 		if err := pktLine.WritePacketText(cap); err != nil {
 			logger.Log("error sending capability due to error:", err)

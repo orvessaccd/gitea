@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"net/http"
 
+	enterprise_model "gitea.dev/models/enterprise"
 	"gitea.dev/models/organization"
 	packages_model "gitea.dev/models/packages"
 	"gitea.dev/models/perm"
@@ -77,6 +78,7 @@ func packageAssignment(ctx *packageAssignmentCtx, packageType packages_model.Typ
 		return pkg
 	}
 	pkg.AccessMode, pkg.Descriptor = accessMode, descriptor
+	ctx.MeterTraffic(ctx.Doer, pkg.Owner.ID, 0, "package")
 	return pkg
 }
 
@@ -98,6 +100,15 @@ func loadPackageDescriptor(ctx *packageAssignmentCtx, packageType packages_model
 func determineAccessMode(ctx *Base, pkgOwner, doer *user_model.User) (accessMode perm.AccessMode, visibilityOnly bool, err error) {
 	if pkgOwner.ID <= 0 || !user_model.DoerTokenAllowsOwner(doer, pkgOwner) { // System users own no packages.
 		return perm.AccessModeNone, false, nil
+	}
+	if pkgOwner.IsOrganization() {
+		var uid int64
+		if doer != nil {
+			uid = doer.ID
+		}
+		if !enterprise_model.AllowOrgRequest(ctx, pkgOwner.ID, uid) {
+			return perm.AccessModeNone, false, nil
+		}
 	}
 	if user_model.DoerIsSiteAdminFullAccess(doer) {
 		return perm.AccessModeOwner, false, nil

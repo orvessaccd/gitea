@@ -1,0 +1,40 @@
+{{template "enterprise/layout_head" .}}
+{{if .CanSecureEnterprise}}
+	<nav class="flex-text-block tw-flex-wrap tw-mb-4" aria-label="{{ctx.Locale.Tr "enterprise.nav.settings"}}">
+		<a class="flex-text-inline" href="{{.Enterprise.Link}}/security{{if .FromEnterpriseAdmin}}?from=admin{{end}}#identity">{{svg "octicon-shield"}} {{ctx.Locale.Tr "enterprise.portal.identity"}}</a>
+		<a class="flex-text-inline" href="{{.Enterprise.Link}}/security{{if .FromEnterpriseAdmin}}?from=admin{{end}}#domain">{{svg "octicon-link"}} {{ctx.Locale.Tr "enterprise.portal.domain"}}</a>
+		{{if .OwnsEnterprise}}<a class="flex-text-inline" href="#enterprise-danger">{{svg "octicon-alert"}} {{ctx.Locale.Tr "repo.settings.danger_zone"}}</a>{{end}}
+	</nav>
+{{end}}
+{{if and .OwnsEnterprise .SignedUser.IsAdmin .Enterprise.Suspended}}
+	<div class="ui segment">
+		<div class="flex-divided-list items-with-main">
+			{{template "enterprise/settings_action" dict "Enterprise" .Enterprise "Action" "suspension" "Decision" "resume" "Title" (ctx.Locale.Tr "enterprise.portal.resume") "Prompt" (ctx.Locale.Tr "enterprise.portal.resume_help")}}
+		</div>
+	</div>
+{{end}}
+<h4 class="ui top attached header">{{ctx.Locale.Tr "enterprise.portal.profile"}}</h4>
+<div class="ui bottom attached segment">
+	<form class="ui form form-fetch-action" action="{{.Link}}" method="post">
+		{{if .FromEnterpriseAdmin}}<input type="hidden" name="from" value="admin">{{end}}
+		{{template "enterprise/profile_fields" .Profile}}
+		<p class="help">{{ctx.Locale.Tr "enterprise.settings.defaults_help"}}</p>
+		<div class="flex-text-block tw-flex-wrap">
+			<button type="submit" class="ui primary button">{{ctx.Locale.Tr "enterprise.settings.save_profile"}}</button>
+			<a class="ui button" href="{{if .FromEnterpriseAdmin}}{{AppSubUrl}}/-/AdminTools/enterprises{{else}}{{.Enterprise.Link}}{{end}}">{{ctx.Locale.Tr "cancel"}}</a>
+		</div>
+	</form>
+</div>
+{{if .OwnsEnterprise}}
+	<h4 class="ui top attached error header" id="enterprise-danger">{{ctx.Locale.Tr "repo.settings.danger_zone"}}</h4>
+	<div class="ui attached error danger segment">
+		<div class="flex-divided-list items-with-main">
+			{{template "enterprise/settings_action" dict "Enterprise" .Enterprise "Action" "transfer" "Title" (ctx.Locale.Tr "enterprise.portal.transfer_ownership") "Prompt" (ctx.Locale.Tr "enterprise.portal.transfer_help")}}
+			{{if and .SignedUser.IsAdmin (not .Enterprise.Suspended)}}
+				{{template "enterprise/settings_action" dict "Enterprise" .Enterprise "Action" "suspension" "Decision" "suspend" "Title" (ctx.Locale.Tr "enterprise.portal.suspend") "Prompt" (ctx.Locale.Tr "enterprise.portal.suspend_help")}}
+			{{end}}
+			{{template "enterprise/settings_action" dict "Enterprise" .Enterprise "Action" "dissolve" "Title" (ctx.Locale.Tr "enterprise.portal.dissolve") "Prompt" (ctx.Locale.Tr "enterprise.portal.dissolve_help")}}
+		</div>
+	</div>
+{{end}}
+{{template "enterprise/layout_footer" .}}

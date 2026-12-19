@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"gitea.dev/models/db"
+	enterprise_model "gitea.dev/models/enterprise"
 	"gitea.dev/models/perm"
 	"gitea.dev/models/unit"
 	user_model "gitea.dev/models/user"
@@ -274,7 +275,8 @@ func UserAccessRepoCond(idStr string, userID int64) builder.Cond {
 			builder.Eq{"`access`.user_id": userID},
 			builder.Gt{"`access`.mode": int(perm.AccessModeNone)},
 		)),
-	)
+	).And(enterprise_model.AllowedCollaboratorOrgCondition(userID, "`repository`.owner_id")).
+		Or(builder.In(idStr, enterprise_model.GrantedRepoIDsQuery(userID)))
 }
 
 // userCollaborationRepoCond returns a condition for selecting all repositories a user is collaborator in
@@ -284,7 +286,7 @@ func UserCollaborationRepoCond(idStr string, userID int64) builder.Cond {
 		Where(builder.And(
 			builder.Eq{"`collaboration`.user_id": userID},
 		)),
-	)
+	).And(enterprise_model.AllowedCollaboratorOrgCondition(userID, "`repository`.owner_id"))
 }
 
 // UserOrgTeamRepoCond selects repos that the given user has access to through team membership
@@ -328,11 +330,30 @@ func UserOrgUnitRepoCond(idStr string, userID, orgID int64, unitType unit.Type) 
 func userOrgPublicRepoCond(userID int64) builder.Cond {
 	return builder.And(
 		builder.Eq{"`repository`.is_private": false},
+		outsideInternalOrgCond(),
 		builder.In("`repository`.owner_id",
 			builder.Select("`org_user`.org_id").
 				From("org_user").
 				Where(builder.Eq{"`org_user`.uid": userID}),
 		),
+	)
+}
+
+func outsideInternalOrgCond() builder.Cond {
+	return builder.NotIn("`repository`.owner_id", builder.Select("id").From("`user`").
+		Where(builder.Eq{"visibility": structs.VisibleTypeInternal}))
+}
+
+// EnterpriseSharedRepoCond selects only non-private repositories of the member's internal organizations.
+func EnterpriseSharedRepoCond(user *user_model.User) builder.Cond {
+	if !user_model.CanInheritEnterpriseAccess(user) {
+		return builder.Expr("1=0")
+	}
+	return builder.And(
+		builder.Eq{"`repository`.is_private": false},
+		builder.In("`repository`.owner_id", builder.Select("id").From("`user`").
+			Where(builder.Eq{"visibility": structs.VisibleTypeInternal}).
+			And(builder.In("id", enterprise_model.MemberOrgIDsQuery(user.ID)))),
 	)
 }
 
@@ -377,7 +398,7 @@ func SearchRepositoryCondition(opts SearchRepoOptions) builder.Cond {
 		cond = cond.And(
 			builder.Eq{"is_private": false},
 			builder.NotIn("owner_id", builder.Select("id").From("`user`").Where(
-				builder.Or(builder.Eq{"visibility": structs.VisibleTypeLimited}, builder.Eq{"visibility": structs.VisibleTypePrivate}),
+				builder.Neq{"visibility": structs.VisibleTypePublic},
 			)))
 	}
 
@@ -425,6 +446,9 @@ func SearchRepositoryCondition(opts SearchRepoOptions) builder.Cond {
 				}
 				// C. Public repositories in organizations that we are member of
 				userAccessCond = userAccessCond.Or(userOrgPublicRepoCondPrivate(opts.OwnerID))
+				if opts.Actor != nil && opts.Actor.ID == opts.OwnerID {
+					userAccessCond = userAccessCond.Or(EnterpriseSharedRepoCond(opts.Actor))
+				}
 				collaborateCond = collaborateCond.And(userAccessCond)
 			}
 			if !opts.Private {
@@ -569,7 +593,15 @@ func SearchRepository(ctx context.Context, opts SearchRepoOptions) (RepositoryLi
 
 // CountRepository counts repositories based on search options,
 func CountRepository(ctx context.Context, opts SearchRepoOptions) (int64, error) {
-	return db.GetEngine(ctx).Where(SearchRepositoryCondition(opts)).Count(new(Repository))
+	return db.GetEngine(ctx).Where(SearchRepositoryCondition(opts).And(AllowedOwnerRequestCond(ctx, opts.Actor))).Count(new(Repository))
+}
+
+func AllowedOwnerRequestCond(ctx context.Context, actor *user_model.User) builder.Cond {
+	var uid int64
+	if actor != nil {
+		uid = actor.ID
+	}
+	return enterprise_model.AllowedOrgRequestCondition(ctx, uid, "`repository`.owner_id")
 }
 
 // SearchRepositoryByCondition search repositories by condition
@@ -602,6 +634,7 @@ func SearchRepositoryByCondition(ctx context.Context, opts SearchRepoOptions, co
 }
 
 func searchRepositoryByCondition(ctx context.Context, opts SearchRepoOptions, cond builder.Cond) (db.Engine, int64, error) {
+	cond = cond.And(AllowedOwnerRequestCond(ctx, opts.Actor))
 	page := opts.Page
 	if page <= 0 {
 		page = 1
@@ -683,7 +716,7 @@ func AccessibleRepositoryCondition(user *user_model.User, unitType unit.Type) bu
 	cond := builder.NewCond()
 
 	if user == nil || !user.IsRestricted || user.ID <= 0 {
-		orgVisibilityLimit := []structs.VisibleType{structs.VisibleTypePrivate}
+		orgVisibilityLimit := []structs.VisibleType{structs.VisibleTypePrivate, structs.VisibleTypeInternal}
 		if user == nil || user.ID <= 0 {
 			orgVisibilityLimit = append(orgVisibilityLimit, structs.VisibleTypeLimited)
 		}
@@ -704,6 +737,7 @@ func AccessibleRepositoryCondition(user *user_model.User, unitType unit.Type) bu
 			// For a specific UnitType
 			cond = cond.Or(
 				UserCollaborationRepoCond("`repository`.id", user.ID),
+				builder.In("`repository`.id", enterprise_model.GrantedRepoIDsQuery(user.ID)),
 				userOrgTeamUnitRepoCond("`repository`.id", user.ID, unitType),
 			)
 		}
@@ -711,9 +745,9 @@ func AccessibleRepositoryCondition(user *user_model.User, unitType unit.Type) bu
 		cond = cond.Or(builder.Eq{"`repository`.owner_id": user.ID})
 		if !user.IsRestricted {
 			// 5. Be able to see all public repos in private organizations that we are an org_user of
-			cond = cond.Or(userOrgPublicRepoCond(user.ID))
+			cond = cond.Or(userOrgPublicRepoCond(user.ID), EnterpriseSharedRepoCond(user))
 		} else if !setting.Service.RequireSignInViewStrict {
-			orgVisibilityLimit := []structs.VisibleType{structs.VisibleTypePrivate, structs.VisibleTypeLimited}
+			orgVisibilityLimit := []structs.VisibleType{structs.VisibleTypePrivate, structs.VisibleTypeLimited, structs.VisibleTypeInternal}
 			cond = userAllPublicRepoCond(cond, orgVisibilityLimit)
 		}
 	}
@@ -727,9 +761,14 @@ func UnitReadableRepositoryCondition(user *user_model.User, unitType unit.Type) 
 	if user == nil || user.ID <= 0 || setting.Repository.ForcePrivate || unitType.UnitGlobalDisabled() {
 		return cond
 	}
+	allowOverrides := outsideInternalOrgCond().And(builder.Or(
+		builder.NotIn("`repository`.owner_id", builder.Select("org_id").From("enterprise_org")),
+		builder.Eq{"`repository`.is_private": false}.And(builder.NotIn("`repository`.owner_id", builder.Select("id").From("`user`").Where(
+			builder.Eq{"visibility": structs.VisibleTypePrivate}))),
+	))
 	return cond.Or(builder.In("`repository`.id", builder.Select("repo_id").From("repo_unit").Where(builder.Eq{"repo_unit.type": unitType}.And(
 		builder.Gte{"repo_unit.everyone_access_mode": int(perm.AccessModeRead)}.Or(builder.Gte{"repo_unit.anonymous_access_mode": int(perm.AccessModeRead)}),
-	))).And(DoerTokenRepoCond(user)))
+	))).And(DoerTokenRepoCond(user), allowOverrides))
 }
 
 // SearchRepositoryByName takes keyword and part of repository name to search,
@@ -800,7 +839,7 @@ func FindCodeSearchRepoIDs(ctx context.Context, doer *user_model.User, fullNames
 	if len(ownerNames) > 0 {
 		scopeCond = scopeCond.Or(ownerNamesCond(ownerNames))
 	}
-	return SearchRepositoryIDsByCondition(ctx, cond.And(scopeCond))
+	return SearchRepositoryIDsByCondition(ctx, cond.And(scopeCond, AllowedOwnerRequestCond(ctx, doer)))
 }
 
 // PublicRepoUnderPublicOwnerCond restricts to public repos whose owner is publicly visible: the
@@ -872,6 +911,9 @@ func GetUserRepositories(ctx context.Context, opts SearchRepoOptions) (Repositor
 	cond = cond.And(builder.Eq{"owner_id": opts.OwnerID}, DoerTokenRepoCond(opts.Actor))
 	if !opts.Private {
 		cond = cond.And(builder.Eq{"is_private": false})
+	}
+	if (!opts.Private || opts.Actor != nil) && !user_model.DoerIsSiteAdminFullAccess(opts.Actor) {
+		cond = cond.And(AccessibleRepositoryCondition(opts.Actor, unit.TypeInvalid), AllowedOwnerRequestCond(ctx, opts.Actor))
 	}
 
 	sess := db.GetEngine(ctx)

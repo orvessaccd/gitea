@@ -291,7 +291,7 @@ func insertRunJob(ctx context.Context, run *actions_model.ActionRun, runAttempt 
 		}
 	}
 
-	if err := db.Insert(ctx, runJob); err != nil {
+	if err := actions_model.InsertRunJob(ctx, runJob); err != nil {
 		return nil, nil, false, err
 	}
 	if invalidErr != nil {

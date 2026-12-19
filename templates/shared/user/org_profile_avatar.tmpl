@@ -8,6 +8,7 @@
 					<span class="org-visibility">
 						{{if .Visibility.IsLimited}}<div class="ui medium basic horizontal label">{{ctx.Locale.Tr "org.settings.visibility.limited_shortname"}}</div>{{end}}
 						{{if .Visibility.IsPrivate}}<div class="ui medium basic horizontal label">{{ctx.Locale.Tr "org.settings.visibility.private_shortname"}}</div>{{end}}
+						{{if .Visibility.IsInternal}}<div class="ui medium basic horizontal label">{{ctx.Locale.Tr "org.settings.visibility.internal_shortname"}}</div>{{end}}
 					</span>
 				</div>
 			</div>

@@ -111,5 +111,12 @@ func getThread(ctx *context.APIContext) *activities_model.Notification {
 		ctx.APIError(http.StatusForbidden, fmt.Sprintf("only user itself and admin are allowed to read/change this thread %d", n.ID))
 		return nil
 	}
+	if ok, err := activities_model.CanReadNotification(ctx, n.ID, ctx.Doer); err != nil {
+		ctx.APIErrorInternal(err)
+		return nil
+	} else if !ok {
+		ctx.APIErrorNotFound()
+		return nil
+	}
 	return n
 }

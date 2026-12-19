@@ -21,8 +21,10 @@ type Organization struct {
 	Website string `json:"website"`
 	// The location of the organization
 	Location string `json:"location"`
-	// The visibility level of the organization (public, limited, private)
+	// The visibility level of the organization (public, limited, private, internal)
 	Visibility VisibilityString `json:"visibility"`
+	// ID of the parent enterprise when visible to the caller
+	EnterpriseID int64 `json:"enterprise_id,omitempty"`
 	// Whether repository administrators can change team access
 	RepoAdminChangeTeamAccess bool `json:"repo_admin_change_team_access"`
 	// username of the organization
@@ -77,8 +79,8 @@ type EditOrgOption struct {
 	Website *string `json:"website" binding:"ValidUrl;MaxSize(255)"`
 	// The location of the organization
 	Location *string `json:"location" binding:"MaxSize(50)"`
-	// possible values are `public`, `limited` or `private`
-	Visibility *VisibilityString `json:"visibility" binding:"In(,public,limited,private)"`
+	// Possible values are public, limited, private and internal (enterprise organizations only).
+	Visibility *VisibilityString `json:"visibility" binding:"In(,public,limited,private,internal)"`
 	// Whether repository administrators can change team access
 	RepoAdminChangeTeamAccess *bool `json:"repo_admin_change_team_access"`
 }

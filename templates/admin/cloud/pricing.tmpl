@@ -1,0 +1,44 @@
+<h4 class="ui top attached header flex-left-right tw-flex-wrap tw-gap-2">
+	<span>{{ctx.Locale.Tr "cloud_runner.pricing.title"}}</span>
+	<div class="flex-text-block tw-flex-wrap">
+		<a href="{{AppSubUrl}}/-/prices" class="ui small basic button">{{svg "octicon-list-unordered"}} {{ctx.Locale.Tr "cloud_runner.pricing.public"}}</a>
+		<a href="{{AppSubUrl}}/-/AdminTools/prices" class="ui small basic button">{{svg "octicon-gear"}} {{ctx.Locale.Tr "cloud_runner.pricing.manage"}}</a>
+	</div>
+</h4>
+<div class="ui attached segment">
+	<form class="ui form ignore-dirty flex-text-block tw-flex-wrap cloud-pricing-selector" action="{{.Link}}" method="get">
+		<input type="hidden" name="tab" value="pricing">
+		<label for="cloud-pricing-pool">{{ctx.Locale.Tr "cloud_runner.pricing.pool"}}</label>
+		<select class="ui search dropdown" id="cloud-pricing-pool" name="pool">
+			<option value="0"{{if not .PricingID}} selected{{end}}>{{ctx.Locale.Tr "cloud_runner.pricing.sample"}}</option>
+			{{range .PricingPools}}
+				<option value="{{.ID}}"{{if eq .ID $.PricingID}} selected{{end}}>{{.Name}} · {{.Label}}</option>
+			{{end}}
+		</select>
+		<button type="submit" class="ui small button">{{ctx.Locale.Tr "cloud_runner.pricing.load"}}</button>
+		{{if .PricingID}}
+			<a href="{{QueryBuild .Link "tab" "pools" "edit" .PricingID}}" class="flex-text-inline">{{svg "octicon-gear" 14}} {{ctx.Locale.Tr "cloud_runner.pricing.edit"}}</a>
+		{{else}}
+			<a href="{{QueryBuild .Link "tab" "pools"}}">{{ctx.Locale.Tr "cloud_runner.pricing.pools"}}</a>
+		{{end}}
+	</form>
+	{{if .PricingID}}
+		<div class="flex-text-block tw-flex-wrap tw-mt-3 tw-break-anywhere">
+			<strong>{{.PricingName}}</strong>
+			<span class="ui basic label">{{.PricingLabel}}</span>
+			<span>{{ctx.Locale.Tr "cloud_runner.pricing.group"}} <strong>{{.PricingGroup}}</strong></span>
+			<span class="muted">{{.PricingRegion}} · {{.PricingInstance}}</span>
+			{{if .PricingPreview}}<span class="ui basic label">{{ctx.Locale.Tr "cloud_runner.pricing.preview"}}</span>{{end}}
+		</div>
+	{{else}}
+		<p class="muted tw-mt-3">{{ctx.Locale.Tr "cloud_runner.pricing.sample_help"}}</p>
+	{{end}}
+</div>
+<div class="cloud-pricing" data-global-init="mountCloudPricing"
+	data-url="{{QueryBuild .Link "tab" "pricing" "pool" .PricingID}}"
+	data-pool="{{.PricingName}}" data-group="{{.PricingGroup}}" data-revision="{{.PricingRevision}}"
+	data-quote="{{if .PricingCanQuote}}true{{end}}" data-long="{{.PricingLong}}"
+	data-initial="{{JsonUtils.EncodeToString .PricingDraft}}"
+	data-locale="{{JsonUtils.EncodeToString .PricingLocale}}">
+	<div class="ui attached segment is-loading"></div>
+</div>

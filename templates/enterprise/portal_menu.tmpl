@@ -1,0 +1,31 @@
+<div class="secondary-nav enterprise-portal-head">
+	<div class="ui container">
+		<div class="flex-left-right tw-flex-wrap tw-gap-2">
+			<h1 class="flex-text-block tw-m-0 tw-text-20">
+				{{svg "octicon-briefcase" 22}}
+				{{ctx.Locale.Tr "enterprise.title"}}
+			</h1>
+			{{if .FromEnterpriseAdmin}}
+				<a class="muted flex-text-inline" href="{{AppSubUrl}}/-/AdminTools/enterprises">{{svg "octicon-arrow-left"}} {{ctx.Locale.Tr "enterprise.portal.back_admin"}}</a>
+			{{else if .IsAdmin}}
+				<a class="muted flex-text-inline" href="{{AppSubUrl}}/-/AdminTools/enterprises">{{svg "octicon-gear"}} {{ctx.Locale.Tr "enterprise.portal.manage_site"}}</a>
+			{{end}}
+		</div>
+		<overflow-menu class="ui secondary pointing tabular borderless menu" aria-label="{{ctx.Locale.Tr "enterprise.navigation"}}">
+			<div class="overflow-menu-items">
+				<a class="{{if or (eq .EnterpriseSection "index") (eq .EnterpriseSection "new")}}active {{end}}item" href="{{EnterpriseRoot}}">
+					{{if .IsAdmin}}{{ctx.Locale.Tr "enterprise.portal.all"}}{{else}}{{ctx.Locale.Tr "enterprise.portal.mine"}}{{end}}
+					<span class="ui small label">{{CountFmt .PortalEnterpriseCount}}</span>
+				</a>
+				<a class="{{if eq .EnterpriseSection "invitations"}}active {{end}}item" href="{{EnterpriseRoot}}/invitations">
+					{{svg "octicon-mail"}} {{ctx.Locale.Tr "enterprise.members.invitations"}}
+					{{if .PendingInvitations}}<span class="ui small primary label">{{.PendingInvitations}}</span>{{end}}
+				</a>
+				<a class="{{if eq .EnterpriseSection "transfers"}}active {{end}}item" href="{{EnterpriseRoot}}/-/transfers">
+					{{svg "octicon-arrow-switch"}} {{ctx.Locale.Tr "enterprise.transfer.title"}}
+					{{if .PendingTransfers}}<span class="ui small primary label">{{.PendingTransfers}}</span>{{end}}
+				</a>
+			</div>
+		</overflow-menu>
+	</div>
+</div>

@@ -9,6 +9,8 @@ import (
 
 	audit_model "gitea.dev/models/audit"
 	auth_model "gitea.dev/models/auth"
+	"gitea.dev/models/db"
+	enterprise_model "gitea.dev/models/enterprise"
 	user_model "gitea.dev/models/user"
 	password_module "gitea.dev/modules/auth/password"
 	"gitea.dev/modules/log"
@@ -62,6 +64,21 @@ type UpdateOptions struct {
 	EmailNotificationsPreference optional.Option[string]
 	SetLastLogin                 bool
 	RepoAdminChangeTeamAccess    optional.Option[bool]
+}
+
+func persistAccount(ctx context.Context, u *user_model.User, disabling bool, cols ...string) error {
+	if !disabling {
+		return user_model.UpdateUserCols(ctx, u, cols...)
+	}
+	return db.WithTx(ctx, func(ctx context.Context) error {
+		if err := enterprise_model.LockAccount(ctx, u.ID); err != nil {
+			return err
+		}
+		if err := enterprise_model.CheckAccountDeactivation(ctx, u.ID); err != nil {
+			return err
+		}
+		return user_model.UpdateUserCols(ctx, u, cols...)
+	})
 }
 
 func UpdateUser(ctx context.Context, u *user_model.User, opts *UpdateOptions) error {
@@ -203,7 +220,8 @@ func UpdateUser(ctx context.Context, u *user_model.User, opts *UpdateOptions) er
 		cols = append(cols, "last_login_unix")
 	}
 
-	if err := user_model.UpdateUserCols(ctx, u, cols...); err != nil {
+	disabling := (oldIsActive && !u.IsActive) || (oldType == user_model.UserTypeIndividual && !u.IsIndividual())
+	if err := persistAccount(ctx, u, disabling, cols...); err != nil {
 		return err
 	}
 
@@ -288,7 +306,7 @@ func UpdateAuth(ctx context.Context, u *user_model.User, opts *UpdateAuthOptions
 		u.ProhibitLogin = opts.ProhibitLogin.Value()
 	}
 
-	if err := user_model.UpdateUserCols(ctx, u, "login_type", "login_source", "login_name", "passwd", "passwd_hash_algo", "salt", "must_change_password", "prohibit_login"); err != nil {
+	if err := persistAccount(ctx, u, u.ProhibitLogin && !oldProhibitLogin, "login_type", "login_source", "login_name", "passwd", "passwd_hash_algo", "salt", "must_change_password", "prohibit_login"); err != nil {
 		return err
 	}
 

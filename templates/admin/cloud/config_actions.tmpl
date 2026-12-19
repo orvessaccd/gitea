@@ -1,0 +1,25 @@
+{{$row := .Row}}
+{{$tab := .Root.CloudTab}}
+<div class="flex-text-block tw-flex-wrap tw-gap-2">
+	{{if eq $tab "pools"}}
+		<a class="ui small basic button" href="{{QueryBuild .Root.Link "tab" "pricing" "pool" $row.ID}}">{{ctx.Locale.Tr "cloud_runner.config.pricing"}}</a>
+	{{else}}
+		<a class="ui small basic button" href="{{QueryBuild .Root.Link "tab" "pools" "new" 1 "account" $row.ID}}">{{ctx.Locale.Tr "cloud_runner.config.create_pools"}}</a>
+	{{end}}
+	<a class="ui small basic button" href="{{QueryBuild .Root.Link "tab" $tab "edit" $row.ID "page" .Root.CloudConfigPage}}">{{ctx.Locale.Tr "edit"}}</a>
+	{{if $row.Enabled}}
+		<button type="button" class="ui small button show-modal" data-modal="#cloud-config-disable" data-modal-id="{{$row.ID}}" data-modal-revision="{{$row.Revision}}" data-modal-cloud-config-name="{{$row.Name}}">
+			{{ctx.Locale.Tr "cloud_runner.config.disable"}}
+		</button>
+	{{else}}
+		<button type="button" class="ui small primary button show-modal" data-modal="#cloud-config-enable" data-modal-id="{{$row.ID}}" data-modal-revision="{{$row.Revision}}" data-modal-cloud-config-name="{{$row.Name}}"
+			{{if or (not .Ready) .Root.CloudActionsDisabled .Root.CloudURLInvalid}}disabled{{end}}>
+			{{ctx.Locale.Tr "cloud_runner.config.enable"}}
+		</button>
+	{{end}}
+	<button type="button" class="btn interact-bg tw-text-red tw-p-2 show-modal" data-modal="#cloud-config-delete"
+		data-modal-id="{{$row.ID}}" data-modal-revision="{{$row.Revision}}" data-modal-cloud-config-name="{{$row.Name}}"
+		aria-label="{{ctx.Locale.Tr "cloud_runner.config.delete_name" $row.Name}}" data-tooltip-content="{{ctx.Locale.Tr (print "cloud_runner.config.delete_" $tab)}}">
+		{{svg "octicon-trash" 16}}
+	</button>
+</div>

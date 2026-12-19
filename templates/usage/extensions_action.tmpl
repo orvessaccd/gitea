@@ -1,0 +1,13 @@
+{{$title := ctx.Locale.Tr (print "usage.runtime." .Action)}}
+{{$effect := ""}}
+{{if or (eq .Action "request") (eq .Action "approve")}}
+	{{$effect = ctx.Locale.TrString "usage.runtime.effect_grant" .Info.Ceiling}}
+{{else}}
+	{{$effect = ctx.Locale.TrString (print "usage.runtime.effect_" .Action)}}
+{{end}}
+<button type="button" class="ui small {{if or (eq .Action "request") (eq .Action "approve")}}primary{{else}}basic red{{end}} button show-modal" data-modal="#runtime-action"
+	data-modal-operation="runtime-{{.Action}}" data-modal-id="{{.Row.ID}}" data-modal-runtime-title="{{$title}}"
+	data-modal-runtime-account="{{.Row.Account}}{{if .Row.Request}} · #{{.Row.ID}}{{end}}" data-modal-runtime-effect="{{$effect}}"
+	data-modal-runtime-source="{{if .Row.Repository}}{{.Row.Repository}} · {{.Row.Workflow}} · {{.Row.Job}}{{else}}{{ctx.Locale.Tr "usage.runtime.source_missing"}}{{end}}">
+	{{$title}}
+</button>

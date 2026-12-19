@@ -29,23 +29,23 @@ func TestAdminViewUsers(t *testing.T) {
 
 	t.Run("List", func(t *testing.T) {
 		session := loginUser(t, "user1")
-		req := NewRequest(t, "GET", "/-/admin/users")
+		req := NewRequest(t, "GET", "/-/AdminTools/users")
 		resp := session.MakeRequest(t, req, http.StatusOK)
 		doc := NewHTMLParser(t, resp.Body)
 		assert.Equal(t, "(User One)", doc.Find(`a[href$="/user1"] + .username-fullname`).Text())
 
 		session = loginUser(t, "user2")
-		req = NewRequest(t, "GET", "/-/admin/users")
+		req = NewRequest(t, "GET", "/-/AdminTools/users")
 		session.MakeRequest(t, req, http.StatusForbidden)
 	})
 
 	t.Run("ViewUser", func(t *testing.T) {
 		session := loginUser(t, "user1")
-		req := NewRequest(t, "GET", "/-/admin/users/1")
+		req := NewRequest(t, "GET", "/-/AdminTools/users/1")
 		session.MakeRequest(t, req, http.StatusOK)
 
 		session = loginUser(t, "user2")
-		req = NewRequest(t, "GET", "/-/admin/users/1")
+		req = NewRequest(t, "GET", "/-/AdminTools/users/1")
 		session.MakeRequest(t, req, http.StatusForbidden)
 	})
 
@@ -58,7 +58,7 @@ func TestAdminViewUsers(t *testing.T) {
 
 		session := loginUser(t, "user1")
 		listUsers := func(query string) (*HTMLDoc, []string) {
-			req := NewRequest(t, "GET", "/-/admin/users?"+query)
+			req := NewRequest(t, "GET", "/-/AdminTools/users?"+query)
 			resp := session.MakeRequest(t, req, http.StatusOK)
 			doc := NewHTMLParser(t, resp.Body)
 			return doc, doc.Find("table tbody tr td:nth-child(2) a").Map(func(_ int, s *goquery.Selection) string {
@@ -103,7 +103,7 @@ func testSuccessfulEdit(t *testing.T, formData user_model.User) {
 
 func makeRequest(t *testing.T, formData user_model.User, headerCode int) {
 	session := loginUser(t, "user1")
-	req := NewRequestWithValues(t, "POST", "/-/admin/users/"+strconv.Itoa(int(formData.ID))+"/edit", map[string]string{
+	req := NewRequestWithValues(t, "POST", "/-/AdminTools/users/"+strconv.Itoa(int(formData.ID))+"/edit", map[string]string{
 		"user_name":  formData.Name,
 		"login_name": formData.LoginName,
 		"login_type": "0-0",
@@ -145,7 +145,7 @@ func TestAdminDeleteUser(t *testing.T) {
 				query = "?purge=true"
 			}
 
-			req := NewRequest(t, "POST", fmt.Sprintf("/-/admin/users/%d/delete%s", entry.userID, query))
+			req := NewRequest(t, "POST", fmt.Sprintf("/-/AdminTools/users/%d/delete%s", entry.userID, query))
 			session.MakeRequest(t, req, http.StatusSeeOther)
 
 			assertUserDeleted(t, entry.userID)
@@ -177,21 +177,21 @@ func TestAdminImpersonatedUser(t *testing.T) {
 	doc := homeDoc(t)
 	assert.Equal(t, "user1", currentUsername(doc))
 	AssertHTMLElement(t, doc, impersonationBanner, false)
-	session.MakeRequest(t, NewRequest(t, "GET", "/-/admin/users/2"), http.StatusOK)
+	session.MakeRequest(t, NewRequest(t, "GET", "/-/AdminTools/users/2"), http.StatusOK)
 
 	// impersonate to user2, user2 can't visit admin pages
-	session.MakeRequest(t, NewRequest(t, "POST", "/-/admin/users/2/impersonate"), http.StatusOK)
+	session.MakeRequest(t, NewRequest(t, "POST", "/-/AdminTools/users/2/impersonate"), http.StatusOK)
 	doc = homeDoc(t)
 	assert.Equal(t, "user2", currentUsername(doc))
 	assert.Contains(t, doc.Find(impersonationBanner).Text(), "user2")
-	session.MakeRequest(t, NewRequest(t, "GET", "/-/admin/users/2"), http.StatusForbidden)
+	session.MakeRequest(t, NewRequest(t, "GET", "/-/AdminTools/users/2"), http.StatusForbidden)
 	// the impersonating admin must not set the password of the impersonated user
 	session.MakeRequest(t, NewRequest(t, "GET", "/user/settings/change_password"), http.StatusSeeOther)
 
 	// exit impersonation, current user is user1(admin) again
 	session.MakeRequest(t, NewRequest(t, "GET", "/user/logout"), http.StatusSeeOther)
 	assert.Equal(t, "user1", currentUsername(homeDoc(t)))
-	session.MakeRequest(t, NewRequest(t, "GET", "/-/admin/users/2"), http.StatusOK)
+	session.MakeRequest(t, NewRequest(t, "GET", "/-/AdminTools/users/2"), http.StatusOK)
 
 	// completely logout
 	session.MakeRequest(t, NewRequest(t, "GET", "/user/logout"), http.StatusSeeOther)
@@ -204,7 +204,7 @@ func TestAdminBotUser(t *testing.T) {
 	session := loginUser(t, "user1")
 
 	t.Run("CreateWithoutPassword", func(t *testing.T) {
-		req := NewRequestWithValues(t, "POST", "/-/admin/users/new", map[string]string{
+		req := NewRequestWithValues(t, "POST", "/-/AdminTools/users/new", map[string]string{
 			"user_type":  "Bot",
 			"login_type": "0-0",
 			"user_name":  "bot-user",
@@ -218,18 +218,18 @@ func TestAdminBotUser(t *testing.T) {
 		assert.Empty(t, bot.Passwd)
 		assert.False(t, bot.MustChangePassword)
 
-		doc := NewHTMLParser(t, session.MakeRequest(t, NewRequest(t, "GET", fmt.Sprintf("/-/admin/users/%d/edit", bot.ID)), http.StatusOK).Body)
+		doc := NewHTMLParser(t, session.MakeRequest(t, NewRequest(t, "GET", fmt.Sprintf("/-/AdminTools/users/%d/edit", bot.ID)), http.StatusOK).Body)
 		assert.Equal(t, "Bot", doc.Find("#user_type").AttrOr("value", ""))
 		assert.Empty(t, doc.Find("#login_type").Nodes)
 		assert.Empty(t, doc.Find("#password").Nodes)
-		doc = NewHTMLParser(t, session.MakeRequest(t, NewRequest(t, "GET", fmt.Sprintf("/-/admin/users/%d", bot.ID)), http.StatusOK).Body)
+		doc = NewHTMLParser(t, session.MakeRequest(t, NewRequest(t, "GET", fmt.Sprintf("/-/AdminTools/users/%d", bot.ID)), http.StatusOK).Body)
 		assert.NotEmpty(t, doc.Find(`form[action$="/access_tokens"]`).Nodes)
 		assert.NotEmpty(t, doc.Find("dialog#regenerate-token").Nodes)
 	})
 
 	t.Run("EditWithoutAuthSource", func(t *testing.T) {
 		bot := unittest.AssertExistsAndLoadBean(t, &user_model.User{LowerName: "bot-user"})
-		req := NewRequestWithValues(t, "POST", fmt.Sprintf("/-/admin/users/%d/edit", bot.ID), map[string]string{
+		req := NewRequestWithValues(t, "POST", fmt.Sprintf("/-/AdminTools/users/%d/edit", bot.ID), map[string]string{
 			"user_name":  "bot-user",
 			"login_type": "0-0",
 			"email":      "bot-user@example.com",
@@ -243,7 +243,7 @@ func TestAdminBotUser(t *testing.T) {
 	t.Run("TokenScope", func(t *testing.T) {
 		defer test.MockVariableValue(&setting.Audit.RecordOutput, setting.AuditRecordOutputDatabase)()
 		bot := unittest.AssertExistsAndLoadBean(t, &user_model.User{LowerName: "bot-user"})
-		tokenURL := fmt.Sprintf("/-/admin/users/%d/access_tokens", bot.ID)
+		tokenURL := fmt.Sprintf("/-/AdminTools/users/%d/access_tokens", bot.ID)
 
 		resp := session.MakeRequest(t, NewRequestWithValues(t, "POST", tokenURL, map[string]string{
 			"name": "no-scope",
@@ -261,7 +261,7 @@ func TestAdminBotUser(t *testing.T) {
 		assert.Equal(t, tokenURL, panel.Find("form.form-fetch-action").AttrOr("action", ""))
 		assert.Equal(t, 1, unittest.GetCount(t, &auth_model.AccessToken{UID: bot.ID}))
 
-		resp = session.MakeRequest(t, NewRequestWithValues(t, "POST", "/-/admin/users/2/access_tokens", map[string]string{
+		resp = session.MakeRequest(t, NewRequestWithValues(t, "POST", "/-/AdminTools/users/2/access_tokens", map[string]string{
 			"name":             "not-a-bot",
 			"scope-repository": "write:repository",
 		}), http.StatusBadRequest)
@@ -272,7 +272,7 @@ func TestAdminBotUser(t *testing.T) {
 		tokenID := map[string]string{"id": strconv.FormatInt(token.ID, 10)}
 		session.MakeRequest(t, NewRequestWithValues(t, "POST", tokenURL+"/regenerate", tokenID), http.StatusOK)
 		assert.NotEqual(t, token.TokenHash, unittest.AssertExistsAndLoadBean(t, &auth_model.AccessToken{ID: token.ID}).TokenHash)
-		session.MakeRequest(t, NewRequestWithValues(t, "POST", "/-/admin/users/2/access_tokens/regenerate", map[string]string{"id": "3"}), http.StatusBadRequest)
+		session.MakeRequest(t, NewRequestWithValues(t, "POST", "/-/AdminTools/users/2/access_tokens/regenerate", map[string]string{"id": "3"}), http.StatusBadRequest)
 
 		session.MakeRequest(t, NewRequestWithValues(t, "POST", tokenURL+"/delete", tokenID), http.StatusOK)
 		assert.Equal(t, 0, unittest.GetCount(t, &auth_model.AccessToken{UID: bot.ID}))
@@ -310,7 +310,7 @@ func TestAdminBotUser(t *testing.T) {
 	t.Run("ConvertType", func(t *testing.T) {
 		editUserType := func(userID int64, userType string) {
 			user := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: userID})
-			session.MakeRequest(t, NewRequestWithValues(t, "POST", fmt.Sprintf("/-/admin/users/%d/edit", userID), map[string]string{
+			session.MakeRequest(t, NewRequestWithValues(t, "POST", fmt.Sprintf("/-/AdminTools/users/%d/edit", userID), map[string]string{
 				"user_name":  user.Name,
 				"login_type": "0-0",
 				"login_name": user.LoginName,
@@ -328,7 +328,7 @@ func TestAdminBotUser(t *testing.T) {
 		assert.True(t, user4.IsTypeBot())
 		resp := MakeRequest(t, NewRequest(t, "GET", "/api/v1/users/user4"), http.StatusOK)
 		assert.Equal(t, api.UserTypeStringBot, DecodeJSON(t, resp, &api.User{}).Type)
-		session.MakeRequest(t, NewRequest(t, "POST", "/-/admin/users/4/impersonate"), http.StatusBadRequest)
+		session.MakeRequest(t, NewRequest(t, "POST", "/-/AdminTools/users/4/impersonate"), http.StatusBadRequest)
 
 		editUserType(4, "User")
 		assert.True(t, unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 4}).IsIndividual())

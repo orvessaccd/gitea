@@ -1,0 +1,49 @@
+<form class="ui form form-fetch-action" action="{{.Root.Scope.URL}}" method="post" data-global-init="initUsageAdjustmentForm" data-flow="rate"
+	data-any="{{ctx.Locale.Tr "usage.any"}}" data-group-label="{{ctx.Locale.Tr "usage.runner_group"}}" data-runner-label="{{ctx.Locale.Tr "usage.runner_label"}}">
+	{{template "usage/post_inputs" .Root}}
+	<input type="hidden" name="operation" value="rate">
+	<div class="usage-adjustment-fields">
+		{{if .Entry}}
+			<input type="hidden" name="host" value="{{if .Entry.SelfHosted}}self{{else}}site{{end}}" data-title="{{ctx.Locale.Tr (Iif .Entry.SelfHosted "usage.self_hosted" "usage.site_hosted")}}">
+			<input type="hidden" name="group_id" value="{{if .Entry.GroupID}}{{.Entry.GroupID}}{{end}}">
+			<input type="hidden" name="label" value="{{.Entry.Label}}">
+		{{else}}
+			<div class="field">
+				<label for="usage-host">{{ctx.Locale.Tr "usage.host"}}</label>
+				<select class="ui dropdown" name="host" id="usage-host">
+					<option value="site">{{ctx.Locale.Tr "usage.site_hosted"}}</option>
+					<option value="self">{{ctx.Locale.Tr "usage.self_hosted"}}</option>
+				</select>
+			</div>
+		{{end}}
+		<div class="required field">
+			<label for="usage-multiplier{{if .Entry}}-{{.Entry.ID}}{{end}}">{{ctx.Locale.Tr "usage.multiplier"}}</label>
+			<div class="ui right labeled input">
+				<input type="number" name="multiplier" min="0" max="1000" step="0.001" id="usage-multiplier{{if .Entry}}-{{.Entry.ID}}{{end}}" value="{{if .Entry}}{{.Entry.Rate}}{{else}}1{{end}}" required>
+				<span class="ui basic label">×</span>
+			</div>
+			<p class="help" aria-live="polite">{{ctx.Locale.Tr "usage.flow.rate_example"}} ≈ {{ctx.Locale.Tr "usage.flow.charge"}} <strong data-rate-example></strong> {{ctx.Locale.Tr "usage.unit.minutes"}}</p>
+		</div>
+	</div>
+	{{if not .Entry}}
+		<details class="usage-fold field">
+			<summary>{{ctx.Locale.Tr "usage.flow.rate_filter"}}</summary>
+			<div class="usage-adjustment-fields">
+				<div class="field">
+					<label for="usage-group">{{ctx.Locale.Tr "usage.runner_group"}}</label>
+					<input type="number" name="group_id" min="1" id="usage-group" placeholder="{{ctx.Locale.Tr "usage.any"}}">
+				</div>
+				<div class="field">
+					<label for="usage-label">{{ctx.Locale.Tr "usage.runner_label"}}</label>
+					<input type="text" id="usage-label" name="label" maxlength="160" placeholder="{{ctx.Locale.Tr "usage.any"}}">
+				</div>
+			</div>
+		</details>
+		<p class="help">{{ctx.Locale.Tr "usage.flow.rate_match"}}</p>
+	{{end}}
+	{{template "usage/reason"}}
+	<div class="flex-text-block tw-flex-wrap">
+		<button type="submit" class="ui primary button" data-modal-confirm-header="{{ctx.Locale.Tr "usage.flow.rate_confirm"}}" data-modal-confirm-content="{{ctx.Locale.Tr "usage.confirm_rate"}}">{{ctx.Locale.Tr "usage.save_rule"}}</button>
+		<button type="reset" class="ui button">{{ctx.Locale.Tr "cancel"}}</button>
+	</div>
+</form>

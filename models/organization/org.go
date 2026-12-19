@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"gitea.dev/models/db"
+	enterprise_model "gitea.dev/models/enterprise"
 	"gitea.dev/models/perm"
 	"gitea.dev/models/unit"
 	user_model "gitea.dev/models/user"
@@ -298,7 +299,7 @@ func (org *Organization) AnyRepoUnitPermission(ctx context.Context, doer *user_m
 		}
 	}
 
-	if ownerVisibilitySatisfiesDoer(org.AsUser(), doer) {
+	if HasOrgOrUserVisible(ctx, org.AsUser(), doer) {
 		return perm.AccessModeRead
 	}
 
@@ -307,6 +308,9 @@ func (org *Organization) AnyRepoUnitPermission(ctx context.Context, doer *user_m
 
 // CreateOrganization creates record of a new organization.
 func CreateOrganization(ctx context.Context, org *Organization, owner *user_model.User) (err error) {
+	if org.Visibility.IsInternal() || org.Visibility.String() == "" {
+		return util.NewInvalidArgumentErrorf("invalid standalone organization visibility")
+	}
 	if !owner.CanCreateOrganization() {
 		return ErrUserNotAllowedCreateOrg{}
 	}
@@ -455,11 +459,23 @@ func ownerVisibilitySatisfiesDoer(orgOrUser, user *user_model.User) bool {
 		return true
 	}
 
-	return orgOrUser.Visibility != structs.VisibleTypePrivate && !user.IsRestricted
+	return (orgOrUser.Visibility.IsLimited() || orgOrUser.Visibility.IsPublic()) && !user.IsRestricted
 }
 
 // HasOrgOrUserVisible tells if the given user can see the given org or user
 func HasOrgOrUserVisible(ctx context.Context, owner, doer *user_model.User) bool {
+	if owner.IsOrganization() {
+		var uid int64
+		if doer != nil {
+			uid = doer.ID
+		}
+		if !enterprise_model.AllowOrgRequest(ctx, owner.ID, uid) {
+			return false
+		}
+		if owner.Visibility.IsInternal() {
+			return user_model.InternalOrgVisible(ctx, owner.ID, doer)
+		}
+	}
 	return user_model.DoerTokenAllowsOwner(doer, owner) && (ownerVisibilitySatisfiesDoer(owner, doer) ||
 		(doer != nil && OrgFromUser(owner).HasMemberWithUserID(ctx, doer.ID)))
 }

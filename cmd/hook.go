@@ -255,7 +255,17 @@ Gitea or set your environment appropriately.`, "")
 		return fail(ctx, "Hook failed: stdin read error", "scanner error: %v", err)
 	}
 
-	if count > 0 {
+	// The quarantine contains the entire push, including refs in previous
+	// batches. Reserve only once and after every ref has passed validation.
+	if total > 0 && hookOptions.GitQuarantinePath != "" {
+		size, err := git.CalcGitDirectorySize(hookOptions.GitQuarantinePath)
+		if err != nil {
+			return fail(ctx, "Unable to measure pushed objects", "measure quarantine: %v", err)
+		}
+		hookOptions.QuarantineSize = size
+		hookOptions.QuotaPushID = os.Getenv(repo_module.EnvQuotaPushID)
+	}
+	if count > 0 || hookOptions.QuarantineSize > 0 {
 		hookOptions.OldCommitIDs = oldCommitIDs[:count]
 		hookOptions.NewCommitIDs = newCommitIDs[:count]
 		hookOptions.RefFullNames = refFullNames[:count]
@@ -332,6 +342,7 @@ Gitea or set your environment appropriately.`, "")
 
 		PullRequestID: prID,
 
+		QuotaPushID:     os.Getenv(repo_module.EnvQuotaPushID),
 		UserID:          pusherID,
 		UserName:        os.Getenv(repo_module.EnvPusherName),
 		UserExtDoerData: os.Getenv(repo_module.EnvPusherExtDoerData),

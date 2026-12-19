@@ -66,7 +66,7 @@ const searchModes = new Map<RepoFilter, string>([
 
 const pageDataDefaults = {
   subUrl: appSubUrl,
-  organizations: [] as Array<{name: string, full_name: string, num_repos: number, org_visibility: string}>,
+  organizations: [] as Array<{name: string, full_name: string, link: string, num_repos: number, org_visibility: string}>,
   isOrganization: true,
   canCreateOrganization: false,
   organizationsTotalCount: 0,
@@ -102,6 +102,7 @@ const pageDataDefaults = {
   textNewOrg: '',
   textOrgVisibilityLimited: '',
   textOrgVisibilityPrivate: '',
+  textOrgVisibilityInternal: '',
 };
 
 const {
@@ -113,8 +114,14 @@ const {
   textShowBothPrivatePublic, textShowOnlyPublic, textShowOnlyPrivate,
   textAll, textSources, textForks, textMirrors, textCollaborative,
   textPreviousPage, textNextPage,
-  textMyOrgs, textNewOrg, textOrgVisibilityLimited, textOrgVisibilityPrivate,
+  textMyOrgs, textNewOrg, textOrgVisibilityLimited, textOrgVisibilityPrivate, textOrgVisibilityInternal,
 }: typeof pageDataDefaults = {...pageDataDefaults, ...pageData.dashboardRepoList};
+
+const orgVisibilityLabels: Record<string, string> = {
+  limited: textOrgVisibilityLimited,
+  private: textOrgVisibilityPrivate,
+  internal: textOrgVisibilityInternal,
+};
 
 const textArchivedFilterTitles = new Map<ArchivedFilter, string>([
   ['archived', textShowOnlyArchived],
@@ -513,12 +520,12 @@ async function reposFilterKeyControl(e: KeyboardEvent) {
       <div v-else class="ui attached table segment tw-rounded-b">
         <ul class="repo-owner-name-list">
           <li class="tw-flex tw-items-center tw-py-2" v-for="org in organizations" :key="org.name">
-            <a class="repo-list-link muted" :href="subUrl + '/' + encodeURIComponent(org.name)">
+            <a class="repo-list-link muted" :href="org.link">
               <svg-icon name="octicon-organization" :size="16" class="repo-list-icon"/>
               <div class="tw-inline-block tw-truncate">{{ org.full_name ? `${org.full_name} (${org.name})` : org.name }}</div>
               <div><!-- div to prevent underline of label on hover -->
                 <span class="ui tiny basic label" v-if="org.org_visibility !== 'public'">
-                  {{ org.org_visibility === 'limited' ? textOrgVisibilityLimited: textOrgVisibilityPrivate }}
+                  {{ orgVisibilityLabels[org.org_visibility] }}
                 </span>
               </div>
             </a>

@@ -1,0 +1,64 @@
+<div class="required field">
+	<label for="name">{{ctx.Locale.Tr "enterprise.portal.name"}}</label>
+	<input id="name" name="name" maxlength="100" value="{{.Name}}" required {{if not .ID}}autofocus{{end}}>
+</div>
+{{if not .ID}}
+	<div class="required field">
+		<label for="slug">{{ctx.Locale.Tr "enterprise.portal.slug"}}</label>
+		<div class="ui labeled input">
+			<span class="ui basic label">{{EnterpriseRoot}}/</span>
+			<input id="slug" name="slug" maxlength="40" pattern="[A-Za-z0-9]+(-[A-Za-z0-9]+)*" placeholder="acme" required>
+		</div>
+		<p class="help">{{ctx.Locale.Tr "enterprise.portal.slug_help"}}</p>
+	</div>
+{{end}}
+<div class="field">
+	<label for="description">{{ctx.Locale.Tr "enterprise.portal.description"}}</label>
+	<textarea id="description" name="description" maxlength="2000" rows="2">{{.Description}}</textarea>
+</div>
+<div class="two fields">
+	<div class="field">
+		<label for="default_visibility">{{ctx.Locale.Tr "enterprise.portal.default_visibility"}}</label>
+		<select class="ui fluid dropdown" name="default_visibility" id="default_visibility">
+			<option value="private" {{if eq .DefaultVisibility "private"}}selected{{end}}>{{ctx.Locale.Tr "org.settings.visibility.private_shortname"}}</option>
+			<option value="internal" {{if eq .DefaultVisibility "internal"}}selected{{end}}>{{ctx.Locale.Tr "org.settings.visibility.internal_shortname"}}</option>
+			<option value="limited" {{if eq .DefaultVisibility "limited"}}selected{{end}}>{{ctx.Locale.Tr "org.settings.visibility.limited_shortname"}}</option>
+			<option value="public" {{if eq .DefaultVisibility "public"}}selected{{end}}>{{ctx.Locale.Tr "org.settings.visibility.public"}}</option>
+		</select>
+		<p class="help">{{ctx.Locale.Tr "enterprise.portal.visibility_help"}}</p>
+	</div>
+	<div class="field">
+		<label for="time_zone">{{ctx.Locale.Tr "enterprise.portal.time_zone"}}</label>
+		<input id="time_zone" name="time_zone" maxlength="64" value="{{.TimeZone}}" placeholder="UTC">
+		<p class="help">{{ctx.Locale.Tr "enterprise.portal.time_zone_help"}}</p>
+	</div>
+</div>
+{{if .ID}}
+	<div class="divider"></div>
+	<h5 class="ui header">{{ctx.Locale.Tr "enterprise.portal.appearance"}}</h5>
+	<div class="field">
+		<label for="website">{{ctx.Locale.Tr "org.settings.website"}}</label>
+		<input id="website" name="website" type="url" maxlength="2048" value="{{.Website}}">
+	</div>
+	<div class="two fields">
+		<div class="field">
+			<label for="avatar_url">{{ctx.Locale.Tr "enterprise.portal.avatar_url"}}</label>
+			<input id="avatar_url" name="avatar_url" type="url" maxlength="2048" value="{{.AvatarURL}}">
+		</div>
+		<div class="field">
+			<label for="brand_color">{{ctx.Locale.Tr "enterprise.portal.brand"}}</label>
+			<input id="brand_color" name="brand_color" maxlength="7" pattern="#[0-9a-fA-F]{6}" placeholder="#609926" value="{{.BrandColor}}">
+		</div>
+	</div>
+	<h5 class="ui header">{{ctx.Locale.Tr "enterprise.portal.contacts"}}</h5>
+	<div class="two fields">
+		<div class="field">
+			<label for="contact_email">{{ctx.Locale.Tr "org.settings.email"}}</label>
+			<input id="contact_email" name="contact_email" type="email" maxlength="254" value="{{.ContactEmail}}">
+		</div>
+		<div class="field">
+			<label for="notification_email">{{ctx.Locale.Tr "enterprise.portal.notification_email"}}</label>
+			<input id="notification_email" name="notification_email" type="email" maxlength="254" value="{{.NotificationEmail}}">
+		</div>
+	</div>
+{{end}}

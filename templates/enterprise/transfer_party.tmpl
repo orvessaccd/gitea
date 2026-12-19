@@ -1,0 +1,9 @@
+{{if .ID}}
+	{{with index .Parties.Slugs .ID}}
+		<span class="tw-break-anywhere">{{index $.Parties.Names $.ID}} <span class="tw-text-text-light">({{.}})</span></span>
+	{{else}}
+		#{{.ID}}
+	{{end}}
+{{else}}
+	{{ctx.Locale.Tr "enterprise.transfer.independent"}}
+{{end}}

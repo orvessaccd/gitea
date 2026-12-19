@@ -1,0 +1,14 @@
+<div class="item-title tw-break-anywhere">
+	{{svg "octicon-organization"}} {{with index .TransferParties.OrgNames .Transfer.OrgID}}{{.}}{{else}}#{{.Transfer.OrgID}}{{end}}
+	{{if .Transfer.Status}}
+		<span class="ui basic small label {{if eq .Transfer.Status "accepted"}}green{{else if eq .Transfer.Status "pending"}}orange{{end}}">{{ctx.Locale.Tr (printf "enterprise.transfer.status.%s" .Transfer.Status)}}</span>
+	{{end}}
+	{{if and (eq .Transfer.Status "pending") (.TransferParties.Suspended .Transfer)}}
+		<span class="ui basic small orange label">{{ctx.Locale.Tr "enterprise.portal.suspended"}}</span>
+	{{end}}
+</div>
+<div class="item-body flex-text-block tw-flex-wrap tw-break-anywhere">
+	{{template "enterprise/transfer_party" dict "Parties" .TransferParties "ID" .Transfer.FromID}}
+	{{svg "octicon-arrow-right"}}
+	{{template "enterprise/transfer_party" dict "Parties" .TransferParties "ID" .Transfer.ToID}}
+</div>

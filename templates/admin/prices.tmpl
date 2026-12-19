@@ -1,0 +1,24 @@
+{{template "admin/layout_head" (dict "pageClass" "admin resource-prices")}}
+<div class="admin-setting-content">
+	<div class="flex-left-right tw-flex-wrap tw-gap-3 tw-mb-4">
+		<h1 class="ui header tw-my-0">{{.Title}}</h1>
+		<div class="flex-text-block tw-flex-wrap">
+			<a class="ui small basic button" href="{{AppSubUrl}}/-/prices">{{svg "octicon-list-unordered"}} {{ctx.Locale.Tr "prices.title"}}</a>
+			<a class="ui small basic button" href="{{AppSubUrl}}/-/AdminTools/cloud-runners?tab=pricing">{{svg "octicon-graph"}} {{ctx.Locale.Tr "prices.estimate"}}</a>
+			<a class="ui small basic button" href="{{AppSubUrl}}/-/AdminTools/quotas?tab=policies&amp;resource=cny_micros">{{svg "octicon-meter"}} {{ctx.Locale.Tr "prices.rules"}}</a>
+		</div>
+	</div>
+	<form class="ui form form-fetch-action" method="post" action="{{AppSubUrl}}/-/AdminTools/prices">
+		<input type="hidden" name="version" value="{{.PriceVersion}}">
+		{{template "usage/price_table" .}}
+		<div class="prices-save">
+			<div class="field required">
+				<label for="prices-reason">{{ctx.Locale.Tr "prices.reason"}}</label>
+				<input type="text" name="reason" id="prices-reason" required maxlength="1024" placeholder="{{ctx.Locale.Tr "prices.reason_hint"}}">
+			</div>
+			<button type="submit" class="ui primary button">{{ctx.Locale.Tr "prices.save"}}</button>
+		</div>
+	</form>
+	{{template "usage/price_groups" .}}
+</div>
+{{template "admin/layout_footer" .}}

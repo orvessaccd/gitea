@@ -86,7 +86,7 @@ func TestSettingPageTitlesMatchNavbar(t *testing.T) {
 	defer tests.PrepareTestEnv(t)()
 
 	session := loginUser(t, "user1")
-	for _, root := range []string{"/-/admin", "/user/settings", "/org/org3/settings", "/user2/repo2/settings"} {
+	for _, root := range []string{"/-/AdminTools", "/user/settings", "/org/org3/settings", "/user2/repo2/settings"} {
 		resp := session.MakeRequest(t, NewRequest(t, "GET", root), http.StatusOK)
 		NewHTMLParser(t, resp.Body).Find(".flex-container-nav a.item").Each(func(_ int, link *goquery.Selection) {
 			href := link.AttrOr("href", "")

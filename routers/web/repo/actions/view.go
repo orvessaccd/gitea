@@ -176,14 +176,15 @@ type ViewResponse struct {
 }
 
 type ViewJob struct {
-	ID       int64    `json:"id"`
-	Link     string   `json:"link"`
-	JobID    string   `json:"jobId,omitempty"`
-	Name     string   `json:"name"`
-	Status   string   `json:"status"`
-	CanRerun bool     `json:"canRerun"`
-	Duration string   `json:"duration"`
-	Needs    []string `json:"needs,omitempty"`
+	Cloud    *cloudJobView `json:"cloud,omitempty"`
+	ID       int64         `json:"id"`
+	Link     string        `json:"link"`
+	JobID    string        `json:"jobId,omitempty"`
+	Name     string        `json:"name"`
+	Status   string        `json:"status"`
+	CanRerun bool          `json:"canRerun"`
+	Duration string        `json:"duration"`
+	Needs    []string      `json:"needs,omitempty"`
 
 	ParentJobID int64 `json:"parentJobID"`
 
@@ -450,9 +451,15 @@ func fillViewRunResponseSummary(ctx *context_module.Context, resp *ViewResponse,
 		resp.State.Run.CanViewWorkflowFile = canViewScopedWorkflowFile(ctx, run)
 	}
 	resp.State.Run.IsSchedule = run.IsSchedule()
+	cloudJobs, err := cloudJobViews(ctx, jobs, ctx.PathParamInt64("job"))
+	if err != nil {
+		ctx.ServerErrorAuto(err)
+		return
+	}
 	resp.State.Run.Jobs = make([]*ViewJob, 0, len(jobs)) // marshal to '[]' instead fo 'null' in json
 	for _, v := range jobs {
 		resp.State.Run.Jobs = append(resp.State.Run.Jobs, &ViewJob{
+			Cloud:    cloudJobs[v.ID],
 			ID:       v.ID,
 			Link:     fmt.Sprintf("%s/jobs/%d", run.Link(), v.ID),
 			JobID:    v.JobID,
@@ -583,10 +590,21 @@ func fillViewRunResponseCurrentJob(ctx *context_module.Context, resp *ViewRespon
 
 	resp.State.CurrentJob.Title = current.Name
 	resp.State.CurrentJob.Detail = current.Status.LocaleString(ctx.Locale)
+	var cloud *cloudJobView
+	for _, job := range resp.State.Run.Jobs {
+		if job.ID == current.ID {
+			cloud = job.Cloud
+			break
+		}
+	}
 	if run.IsAwaitingApproval() {
 		resp.State.CurrentJob.Detail = ctx.Locale.TrString("actions.need_approval_desc")
-	} else if detail := describePendingJobDetail(ctx, current, jobs); detail != "" {
-		resp.State.CurrentJob.Detail = detail
+	} else if cloud == nil && task != nil && task.Status == actions_model.StatusFailure && task.DeadlineUnix > 0 && task.Stopped >= task.DeadlineUnix {
+		resp.State.CurrentJob.Detail = ctx.Locale.TrString("actions.runs.time_limit", time.Duration(task.DeadlineUnix-task.Started)*time.Second)
+	} else if cloud == nil {
+		if detail := describePendingJobDetail(ctx, current, jobs); detail != "" {
+			resp.State.CurrentJob.Detail = detail
+		}
 	}
 	resp.State.CurrentJob.Steps = make([]*ViewJobStep, 0) // marshal to '[]' instead fo 'null' in json
 	resp.Logs.StepsLog = make([]*ViewStepLog, 0)          // marshal to '[]' instead fo 'null' in json
@@ -630,26 +648,67 @@ func describePendingJobDetail(ctx *context_module.Context, current *actions_mode
 			log.Error("FindRunnerGroupNames for job %d: %v", current.ID, err)
 			return ""
 		}
-		hasOnlineRunner, hasMatchingRunner := false, false
+		hasOnlineRunner := false
+		var matchingRunner *actions_model.ActionRunner
 		for _, runner := range runners {
 			if runner.IsDisabled {
 				continue
 			}
 			hasOnlineRunner = true
 			if runner.CanRunJob(current.RunsOnGroup, current.RunsOn, ownerGroupNames) {
-				hasMatchingRunner = true
+				matchingRunner = runner
 				break
 			}
 		}
 		switch {
 		case !hasOnlineRunner:
 			return ctx.Locale.TrString("actions.runs.no_runner_online")
-		case !hasMatchingRunner:
+		case matchingRunner == nil:
 			return ctx.Locale.TrString("actions.runs.no_matching_online_runner_helper", strings.Join(current.RunsOnDisplay(), ", "))
 		default:
+			if ctx.Repo.Permission.CanWrite(unit.TypeActions) {
+				if hint := describeQuotaWait(ctx, matchingRunner); hint != "" {
+					return hint
+				}
+			}
 			// A matching runner exists but hasn't claimed the job, so it is busy.
 			return ctx.Locale.TrString("actions.runs.waiting_for_available_runner")
 		}
+	}
+	return ""
+}
+
+// The job view polls every second. Cache only the display hint, never the
+// decision to dispatch work. Translation happens after the permission check.
+func describeQuotaWait(ctx *context_module.Context, runner *actions_model.ActionRunner) string {
+	ownerID := ctx.Repo.Repository.OwnerID
+	key := fmt.Sprintf("actions_quota_wait:%d:%d", ownerID, runner.ID)
+	c := cache.GetCache()
+	var wait actions_model.ExecutionQuotaWait
+	var cached bool
+	if c != nil {
+		ok, err := c.GetJSON(key, &wait)
+		cached = ok && err == nil
+	}
+	if !cached {
+		var err error
+		wait, err = runner.ExecutionQuotaWait(ctx, ownerID)
+		if err != nil {
+			log.Error("Check Actions quota for repository %d: %v", ctx.Repo.Repository.ID, err)
+			return ""
+		}
+		if c != nil {
+			_ = c.PutJSON(key, wait, 5)
+		}
+	}
+	if wait.Paused {
+		return ctx.Locale.TrString("actions.runs.waiting_for_account_policy")
+	}
+	if wait.Concurrent {
+		return ctx.Locale.TrString("actions.runs.waiting_for_job_quota")
+	}
+	if !wait.ResetAt.IsZero() {
+		return ctx.Locale.TrString("actions.runs.waiting_for_runtime_quota", wait.ResetAt.UTC().Format("2006-01-02 15:04 UTC"))
 	}
 	return ""
 }

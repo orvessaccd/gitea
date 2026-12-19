@@ -77,6 +77,9 @@ func SearchIssuesRepoIDs(ctx context.Context, opts SearchIssuesRepoIDsOptions) (
 		if err != nil {
 			return nil, false, err
 		}
+		if opts.TeamName != "" && (!owner.IsOrganization() || !organization.HasOrgOrUserVisible(ctx, owner, opts.Doer)) {
+			return []int64{0}, false, nil
+		}
 		searchOpts.OwnerID = owner.ID
 		searchOpts.Collaborate = optional.Some(false)
 	}
@@ -92,8 +95,9 @@ func SearchIssuesRepoIDs(ctx context.Context, opts SearchIssuesRepoIDsOptions) (
 	}
 
 	// SearchRepoOptions.AllPublic and AllLimited only apply under an owner filter, so the indexer covers them
-	allPublic = opts.OwnerName == ""
-	cond := repo_model.SearchRepositoryCondition(searchOpts)
+	requestScope := repo_model.AllowedOwnerRequestCond(ctx, opts.Doer)
+	allPublic = opts.OwnerName == "" && !requestScope.IsValid()
+	cond := repo_model.SearchRepositoryCondition(searchOpts).And(requestScope)
 	if allPublic {
 		if !user_model.DoerCanViewPrivate(opts.Doer) {
 			return []int64{0}, allPublic, nil // sees nothing beyond is_public, so skip the query

@@ -176,6 +176,7 @@ func Organization(ctx *context.Context) {
 	ctx.Data["PageIsSettingsOrganization"] = true
 
 	opts := organization.FindOrgOptions{
+		VisibleTo: organization.OrgViewerCondition(ctx, ctx.Doer),
 		ListOptions: db.ListOptions{
 			PageSize: setting.UI.Admin.UserPagingNum,
 			Page:     ctx.FormInt("page"),

@@ -128,16 +128,14 @@ func ServeAttachment(ctx *context.Context, uuid string) {
 		return
 	}
 
+	repo := ctx.Repo.Repository
 	if unitType == unit.TypeInvalid { // unlinked attachment can only be accessed by the uploader
 		if !(ctx.IsSigned && attach.UploaderID == ctx.Doer.ID) { // We block if not the uploader
 			ctx.HTTPError(http.StatusNotFound)
 			return
 		}
 	} else { // If we have the linked type, we need to check access
-		var (
-			perm access_model.Permission
-			repo = ctx.Repo.Repository
-		)
+		var perm access_model.Permission
 		if repo == nil {
 			repo, err = repo_model.GetRepositoryByID(ctx, repoID)
 			if err != nil {
@@ -182,12 +180,29 @@ func ServeAttachment(ctx *context.Context, uuid string) {
 		}
 	}
 
+	if repo == nil && repoID != 0 {
+		repo, err = repo_model.GetRepositoryByID(ctx, repoID)
+		if err != nil {
+			ctx.ServerErrorAuto(err)
+			return
+		}
+	}
+	if repo != nil {
+		source := "attachment"
+		if unitType == unit.TypeReleases {
+			source = "release"
+		}
+		if !ctx.MeterTraffic(ctx.Doer, repo.OwnerID, repo.ID, source) {
+			return
+		}
+		ctx.SetTrafficSource(source)
+	}
 	if err := attach.IncreaseDownloadCount(ctx); err != nil {
 		ctx.ServerErrorAuto(err)
 		return
 	}
 
-	if setting.Attachment.Storage.ServeDirect() {
+	if setting.Attachment.Storage.ServeDirect() && context.AllowDirectTraffic(ctx) {
 		// If we have a signed url (S3, object storage), redirect to this directly.
 		u, err := storage.Attachments.ServeDirectURL(attach.RelativePath(), attach.Name, ctx.Req.Method, nil)
 

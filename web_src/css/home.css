@@ -45,21 +45,14 @@
 
 .page-footer {
   display: flex;
-  justify-content: space-between;
+  align-items: center;
   background-color: var(--color-footer);
   border-top: 1px solid var(--color-secondary);
   padding: 8px 20px;
 }
 
-.page-footer .left-links {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5em;
-}
-
 .page-footer .right-links {
+  margin-inline-start: auto;
   min-width: 180px; /* make sure the menu dropdown doesn't overflow horizontally when language name is short */
   display: flex;
   flex-wrap: wrap;
@@ -102,5 +95,9 @@ Then the inner one needs to get padding and parent "item" padding needs to be re
   .page-footer {
     flex-direction: column;
     gap: 0.5em;
+  }
+
+  .page-footer .right-links {
+    margin-inline-start: 0;
   }
 }

@@ -1,0 +1,15 @@
+{{if .Targets}}
+	<details class="enterprise-authorizations" {{if or ctx.RootData.ActionView (le (len .Targets) 4)}}open{{end}}>
+		<summary class="text grey">{{ctx.Locale.Tr "enterprise.actions.targets"}} <span class="ui small label">{{len .Targets}}</span></summary>
+		<div class="flex-text-block tw-flex-wrap tw-mt-2">
+			{{range .VisibleTargets}}
+				<a class="ui basic label" href="{{AppSubUrl}}/{{.}}">{{if StringUtils.Contains . "/"}}{{svg "octicon-repo" 14}}{{else}}{{svg "octicon-organization" 14}}{{end}} {{.}}</a>
+			{{end}}
+		</div>
+	</details>
+	{{if and (not ctx.RootData.ActionView) (gt (len .Targets) (len .VisibleTargets))}}
+		<a href="{{QueryBuild ctx.RootData.ActionReturn "page" "" "view" "targets" "share" .ID "list_page" ctx.RootData.Page.Paginator.Current}}">{{ctx.Locale.Tr "enterprise.actions.all_targets"}}</a>
+	{{end}}
+{{else}}
+	<span class="text grey">{{ctx.Locale.Tr "enterprise.actions.no_targets"}}</span>
+{{end}}

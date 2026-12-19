@@ -16,6 +16,8 @@ import (
 	"gitea.dev/modules/translation/i18n"
 	"gitea.dev/modules/util"
 
+	_ "embed"
+
 	"golang.org/x/text/language"
 	"golang.org/x/text/message"
 	"golang.org/x/text/number"
@@ -24,6 +26,11 @@ import (
 type contextKey struct{}
 
 var ContextKey any = &contextKey{}
+
+// Keep fork translations separate from the upstream locale sync. Site overrides win.
+//
+//go:embed enterprise_zh-CN.json
+var enterpriseChinese []byte
 
 type Locale = i18n.LocaleTranslation
 
@@ -91,7 +98,11 @@ func InitLocales(ctx context.Context) {
 			}
 
 			key := "locale_" + setting.Langs[i] + ".json"
-			if err = i18n.DefaultLocales.AddLocaleByJSON(setting.Langs[i], setting.Names[i], localeDataBase, localeData[key]); err != nil {
+			var supplement []byte
+			if setting.Langs[i] == "zh-CN" {
+				supplement = enterpriseChinese
+			}
+			if err = i18n.DefaultLocales.AddLocaleByJSON(setting.Langs[i], setting.Names[i], localeDataBase, supplement, localeData[key]); err != nil {
 				log.Error("Failed to set messages to %s: %v", setting.Langs[i], err)
 			}
 		}

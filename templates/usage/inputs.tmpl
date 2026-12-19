@@ -1,0 +1,8 @@
+<input type="hidden" name="tab" value="{{.Tab}}">
+{{if .PageSize}}<input type="hidden" name="page_size" value="{{.PageSize}}">{{end}}
+{{if .Scope.Back}}<input type="hidden" name="back" value="{{.Scope.Back}}">{{end}}
+{{if .Scope.Site}}
+	{{if .Scope.Account.OwnerID}}<input type="hidden" name="owner" value="{{.Scope.Account.OwnerID}}">{{end}}
+	{{if .Scope.Account.EnterpriseID}}<input type="hidden" name="enterprise" value="{{.Scope.Account.EnterpriseID}}">{{end}}
+{{end}}
+{{if .Scope.Direct}}<input type="hidden" name="audience" value="site">{{end}}

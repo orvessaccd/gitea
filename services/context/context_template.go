@@ -16,6 +16,7 @@ import (
 	user_model "gitea.dev/models/user"
 	"gitea.dev/modules/httplib"
 	"gitea.dev/modules/json"
+	"gitea.dev/modules/log"
 	"gitea.dev/modules/public"
 	"gitea.dev/modules/reqctx"
 	"gitea.dev/modules/setting"
@@ -75,6 +76,23 @@ func (c TemplateContext) ImpersonatedUser() *user_model.User {
 		return nil
 	}
 	return webCtx.Doer
+}
+
+func (c TemplateContext) ShowPageRenderTime() bool {
+	webCtx := GetWebContext(c)
+	if webCtx == nil || !webCtx.IsSigned || webCtx.Doer == nil {
+		return false
+	}
+	if enabled, ok := c["_showPageRenderTime"].(bool); ok {
+		return enabled
+	}
+	enabled, err := user_model.GetPageRenderTimePreference(c, webCtx.Doer.ID)
+	if err != nil {
+		log.Error("GetPageRenderTimePreference: %v", err)
+		enabled = false
+	}
+	c["_showPageRenderTime"] = enabled
+	return enabled
 }
 
 func (c TemplateContext) CurrentWebBanner() *setting.WebBannerType {

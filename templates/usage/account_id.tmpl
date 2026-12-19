@@ -1,0 +1,3 @@
+{{if .EnterpriseID}}<span>{{ctx.Locale.Tr "usage.enterprise"}} #{{.EnterpriseID}}</span>{{end}}
+{{if .OwnerID}}<span>{{ctx.Locale.Tr (Iif .EnterpriseID "usage.organization" "usage.owner")}} #{{.OwnerID}}</span>{{end}}
+{{if and (not .OwnerID) (not .EnterpriseID)}}{{ctx.Locale.Tr "usage.site_defaults"}}{{end}}

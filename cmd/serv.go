@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"uuid"
 
 	asymkey_model "gitea.dev/models/asymkey"
 	git_model "gitea.dev/models/git"
@@ -253,6 +254,11 @@ func runServ(ctx context.Context, c *cli.Command) error {
 		return fail(ctx, extra.UserMsg, "ServCommand failed: %s", extra.Error)
 	}
 
+	transferCtx, cancel := context.WithCancel(ctx)
+	traffic := newSSHTraffic(transferCtx, results.Traffic, cancel)
+	defer traffic.finish(ctx)
+	defer cancel()
+
 	// LFS SSH protocol
 	if verb == git.CmdVerbLfsTransfer {
 		if results.IsWiki {
@@ -262,7 +268,11 @@ func runServ(ctx context.Context, c *cli.Command) error {
 		if err != nil {
 			return err
 		}
-		return lfstransfer.Main(ctx, results.OwnerName, results.RepoName, lfsVerb, token)
+		err = lfstransfer.Main(transferCtx, results.OwnerName, results.RepoName, lfsVerb, token, traffic.input(os.Stdin), traffic.output(os.Stdout))
+		if denied := traffic.err(); denied != nil {
+			return fail(ctx, denied.Error(), "")
+		}
+		return err
 	}
 
 	// LFS token authentication
@@ -300,18 +310,17 @@ func runServ(ctx context.Context, c *cli.Command) error {
 		verbFields := strings.SplitN(verb, "-", 2)
 		if len(verbFields) == 2 {
 			// use git binary with the sub-command part: "C:\...\bin\git.exe", "upload-pack", ...
-			command = process.CommandContext(ctx, gitcmd.GitExecutable, verbFields[1], results.RepoStoragePath)
+			command = process.CommandContext(transferCtx, gitcmd.GitExecutable, verbFields[1], results.RepoStoragePath)
 		}
 	}
 	if command == nil {
 		// by default, use the verb (it has been checked above by allowedCommands)
-		command = process.CommandContext(ctx, gitBinVerb, results.RepoStoragePath)
+		command = process.CommandContext(transferCtx, gitBinVerb, results.RepoStoragePath)
 	}
 
 	command.Dir = setting.RepoRootPath
-	command.Stdout = os.Stdout
-	command.Stdin = os.Stdin
-	command.Stderr = os.Stderr
+	command.Stdout = traffic.output(os.Stdout)
+	command.Stderr = traffic.output(os.Stderr)
 	command.Env = append(command.Env, os.Environ()...)
 	command.Env = append(command.Env,
 		repo_module.EnvRepoIsWiki+"="+strconv.FormatBool(results.IsWiki),
@@ -319,6 +328,7 @@ func runServ(ctx context.Context, c *cli.Command) error {
 		repo_module.EnvRepoUsername+"="+results.OwnerName,
 		repo_module.EnvRepoName+"="+results.RepoName,
 		repo_module.EnvRepoID+"="+strconv.FormatInt(results.RepoID, 10),
+		repo_module.EnvQuotaPushID+"="+uuid.New().String(),
 
 		repo_module.EnvKeyID+"="+strconv.FormatInt(results.PublicKeyID, 10),
 
@@ -335,7 +345,10 @@ func runServ(ctx context.Context, c *cli.Command) error {
 	// it could be re-considered whether to use the same git.CommonGitCmdEnvs() as "git" command later.
 	command.Env = append(command.Env, gitcmd.CommonCmdServEnvs()...)
 
-	if err = command.Run(); err != nil {
+	if err = traffic.runGit(command, os.Stdin); err != nil {
+		if denied := traffic.err(); denied != nil {
+			return fail(ctx, denied.Error(), "")
+		}
 		return fail(ctx, "Failed to execute git command", "Failed to execute git command: %v", err)
 	}
 

@@ -10,6 +10,7 @@ import (
 
 	actions_model "gitea.dev/models/actions"
 	"gitea.dev/models/db"
+	enterprise_model "gitea.dev/models/enterprise"
 	actions_module "gitea.dev/modules/actions"
 	"gitea.dev/modules/actions/jobparser"
 	"gitea.dev/modules/json"
@@ -174,6 +175,22 @@ func GetSecretsOfTask(ctx context.Context, task *actions_model.ActionTask) (map[
 	if err != nil {
 		log.Error("find secrets of repo %v: %v", task.Job.Run.RepoID, err)
 		return nil, err
+	}
+
+	// Enterprise grants never follow a fork, even for pull_request_target or an approved rerun.
+	run := task.Job.Run
+	if !run.IsForkPullRequest && !task.IsForkPullRequest && !task.Job.IsForkPullRequest && !run.Repo.IsFork && !run.NeedApproval {
+		shared, err := enterprise_model.EffectiveActions(ctx, enterprise_model.ActionSecret, run.Repo.OwnerID, run.RepoID)
+		if err != nil {
+			return nil, err
+		}
+		for _, s := range shared {
+			value, err := secret_module.DecryptSecret(setting.SecretKey, s.Data)
+			if err != nil {
+				return nil, fmt.Errorf("decrypt enterprise secret %d: %w", s.ID, err)
+			}
+			baseSecrets[s.Name] = value
+		}
 	}
 
 	for _, secret := range append(ownerSecrets, repoSecrets...) {

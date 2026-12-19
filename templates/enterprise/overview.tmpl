@@ -1,0 +1,114 @@
+{{template "enterprise/layout_head" .}}
+{{$ent := .Enterprise}}
+{{$canManage := and .CanManageEnterprise (not $ent.Suspended)}}
+<div class="enterprise-overview">
+	<div class="flex-left-right tw-gap-2 tw-flex-wrap">
+		<h2 class="ui header tw-m-0">{{ctx.Locale.Tr "enterprise.nav.overview"}}</h2>
+		{{if $canManage}}
+			<div class="flex-text-block tw-flex-wrap">
+				<a class="ui basic small button" href="{{$ent.Link}}/manage/transfers?target={{$ent.Slug}}&origin=overview">{{svg "octicon-arrow-switch"}} {{ctx.Locale.Tr "enterprise.transfer.bring"}}</a>
+				{{if .SignedUser.CanCreateOrganization}}
+					<a class="ui primary small button" href="{{$ent.Link}}/manage/orgs/new?origin=overview">{{svg "octicon-plus"}} {{ctx.Locale.Tr "new_org"}}</a>
+				{{end}}
+			</div>
+		{{end}}
+	</div>
+	{{if $ent.Description}}<div class="tw-break-anywhere">{{$ent.Description}}</div>{{end}}
+	{{if or $ent.Website $ent.ContactEmail}}
+		<div class="flex-text-block tw-flex-wrap tw-break-anywhere">
+			{{if $ent.Website}}
+				<a class="muted flex-text-inline" href="{{$ent.Website}}" rel="noreferrer" target="_blank">{{svg "octicon-link"}} {{$ent.Website}}</a>
+			{{end}}
+			{{if $ent.ContactEmail}}
+				<a class="muted flex-text-inline" href="mailto:{{$ent.ContactEmail}}">{{svg "octicon-mail"}} {{$ent.ContactEmail}}</a>
+			{{end}}
+		</div>
+	{{end}}
+	{{template "enterprise/counts" dict "Link" $ent.Link "OrgCount" .OrgCount "RepoCount" .RepoCount "MemberCount" .MemberCount}}
+	{{if or .PendingTransfers (and .Notices (or .Notices.DeniedRequests .Notices.ExpiringInvites .Notices.ExpiringGrants))}}
+		<div class="enterprise-notices flex-text-block tw-flex-wrap tw-gap-4">
+			{{if .PendingTransfers}}
+				<a class="flex-text-inline" href="{{$ent.Link}}/manage/transfers?origin=overview#requests">{{svg "octicon-arrow-switch"}} {{ctx.Locale.Tr "enterprise.transfer.pending"}} <span class="ui small primary label">{{.PendingTransfers}}</span></a>
+			{{end}}
+			{{with .Notices}}
+				{{if .DeniedRequests}}
+					<a class="flex-text-inline muted" href="{{$ent.Link}}/audit?result=denied">{{svg "octicon-alert" 16 "tw-text-orange"}} {{ctx.Locale.Tr "enterprise.portal.denied"}} <span class="ui small label">{{CountFmt .DeniedRequests}}</span></a>
+				{{end}}
+				{{if .ExpiringInvites}}
+					<a class="flex-text-inline muted" href="{{$ent.Link}}/members?tab=invitations">{{svg "octicon-clock"}} {{ctx.Locale.Tr "enterprise.portal.expiring_invites"}} <span class="ui small label">{{CountFmt .ExpiringInvites}}</span></a>
+				{{end}}
+				{{if .ExpiringGrants}}
+					<a class="flex-text-inline muted" href="{{$ent.Link}}/members?tab=collaborators">{{svg "octicon-clock"}} {{ctx.Locale.Tr "enterprise.portal.expiring_grants"}} <span class="ui small label">{{CountFmt .ExpiringGrants}}</span></a>
+				{{end}}
+			{{end}}
+		</div>
+	{{end}}
+</div>
+<div class="enterprise-overview-panels">
+	<section>
+		<h4 class="ui top attached header flex-left-right">
+			<span class="flex-text-block">{{svg "octicon-organization"}} {{ctx.Locale.Tr "enterprise.nav.orgs"}}</span>
+			<a class="muted flex-text-inline" href="{{$ent.Link}}/orgs">{{ctx.Locale.Tr "enterprise.portal.view_all"}} {{svg "octicon-arrow-right"}}</a>
+		</h4>
+		<div class="ui attached segment">
+			{{if .Organizations}}
+				{{template "enterprise/org_list" dict "Organizations" .Organizations}}
+			{{else}}
+				<div class="enterprise-no-organizations">
+					{{svg "octicon-organization" 32 "tw-text-text-light-2"}}
+					{{if and $canManage .SignedUser.CanCreateOrganization}}
+						<strong>{{ctx.Locale.Tr "enterprise.portal.new_organization"}}</strong>
+						<span class="tw-text-text-light">{{ctx.Locale.Tr "enterprise.portal.start"}}</span>
+					{{else}}
+						<span class="tw-text-text-light">{{ctx.Locale.Tr "enterprise.portal.no_orgs"}}</span>
+					{{end}}
+				</div>
+			{{end}}
+		</div>
+	</section>
+	{{if .CanManageEnterprise}}
+		<section>
+			<h4 class="ui top attached header flex-left-right">
+				<span class="flex-text-block">{{svg "octicon-graph"}} {{ctx.Locale.Tr "enterprise.nav.usage"}}</span>
+				<a class="muted flex-text-inline" href="{{$ent.Link}}/usage">{{ctx.Locale.Tr "enterprise.portal.details"}} {{svg "octicon-arrow-right"}}</a>
+			</h4>
+			{{if .UsageUnavailable}}
+				<div class="ui attached warning message">{{ctx.Locale.Tr "enterprise.portal.usage_unavailable"}}</div>
+			{{else}}
+				<div class="ui attached segment enterprise-usage">
+					{{range $row := .UsageOverview}}
+						<div>
+							<div class="flex-left-right tw-gap-1 tw-flex-wrap">
+								<a class="muted" href="{{QueryBuild (print $ent.Link "/usage") "resource" $row.Resource}}">{{ctx.Locale.Tr (print "usage.resource." $row.Resource)}}</a>
+								<span class="tw-break-anywhere">
+									<strong data-tooltip-content="{{$row.UsedExact}}">{{$row.Used}}</strong>
+									{{if $row.Limited}} / <span data-tooltip-content="{{$row.LimitExact}}">{{$row.Limit}}</span>{{else if $row.Mode}} / {{ctx.Locale.Tr (print "usage.mode." $row.Mode)}}{{end}}
+								</span>
+							</div>
+							{{if $row.Percent}}
+								<div class="flex-text-block text small">
+									<progress class="tw-grow tw-min-w-0" value="{{$row.Progress}}" max="100" aria-label="{{ctx.Locale.Tr (print "usage.resource." $row.Resource)}}"></progress>
+									<span class="{{if $row.Blocked}}tw-text-red{{else}}tw-text-text-light{{end}}">{{$row.Percent}}</span>
+								</div>
+							{{end}}
+						</div>
+					{{end}}
+				</div>
+			{{end}}
+		</section>
+	{{end}}
+</div>
+<h4 class="ui top attached header flex-left-right">
+	<span class="flex-text-block">{{svg "octicon-history"}} {{ctx.Locale.Tr "enterprise.portal.recent"}}</span>
+	<a class="muted flex-text-inline" href="{{$ent.Link}}/repositories">{{ctx.Locale.Tr "enterprise.nav.repositories"}} {{svg "octicon-arrow-right"}}</a>
+</h4>
+<div class="ui attached segment">
+	{{if .Feeds}}
+		{{template "user/dashboard/feeds" dict "Feeds" .Feeds "CompactFeed" true}}
+	{{else if .RepoCount}}
+		<span class="tw-text-text-light">{{ctx.Locale.Tr "settings.no_activity"}}</span>
+	{{else}}
+		<span class="tw-text-text-light">{{ctx.Locale.Tr "enterprise.portal.no_repos"}}</span>
+	{{end}}
+</div>
+{{template "enterprise/layout_footer" .}}

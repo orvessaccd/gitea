@@ -58,6 +58,8 @@
 								</span>
 								{{if .Visibility.IsPrivate}}
 									<span class="tw-text-gold">{{svg "octicon-lock"}}</span>
+								{{else if .Visibility.IsInternal}}
+									<span class="ui basic tiny label">{{ctx.Locale.Tr "org.settings.visibility.internal_shortname"}}</span>
 								{{end}}
 								{{if eq .Type 3}}{{/* Reserved organization */}}
 									<span class="ui mini label">{{ctx.Locale.Tr "admin.users.reserved"}}</span>

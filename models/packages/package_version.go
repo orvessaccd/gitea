@@ -64,7 +64,7 @@ func GetOrInsertVersion(ctx context.Context, pv *PackageVersion) (*PackageVersio
 	if utf8.RuneCountInString(pv.Version) > maxNameLength {
 		return nil, ErrNameTooLong
 	}
-	if _, err = e.Insert(pv); err != nil {
+	if err = insertVersion(ctx, pv); err != nil {
 		return nil, err
 	}
 	return pv, nil

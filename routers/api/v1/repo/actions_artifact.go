@@ -339,6 +339,9 @@ func DownloadArtifactRaw(ctx *context.APIContext) {
 		return
 	}
 	if actions_service.IsArtifactV4(art) {
+		if !ctx.MeterTraffic(ctx.Doer, repo.OwnerID, repo.ID, "artifact") {
+			return
+		}
 		err := actions_service.DownloadArtifactV4(ctx.Base, art)
 		if err != nil {
 			ctx.APIErrorInternal(err)

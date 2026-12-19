@@ -38,6 +38,7 @@ import (
 func listUserOrgs(ctx *context.APIContext, u *user_model.User) {
 	listOptions := utils.GetListOptions(ctx)
 	opts := organization.FindOrgOptions{
+		VisibleTo:         organization.OrgViewerCondition(ctx, ctx.Doer),
 		ListOptions:       listOptions,
 		UserID:            u.ID,
 		IncludeVisibility: organization.DoerViewOtherVisibility(ctx.Doer, u),
@@ -221,7 +222,7 @@ func GetAll(ctx *context.APIContext) {
 
 	vMode := []api.VisibleType{api.VisibleTypePublic}
 	if ctx.IsSigned {
-		vMode = append(vMode, api.VisibleTypeLimited)
+		vMode = append(vMode, api.VisibleTypeLimited, api.VisibleTypeInternal)
 		if ctx.Doer.IsAdmin {
 			vMode = append(vMode, api.VisibleTypePrivate)
 		}
@@ -413,24 +414,36 @@ func Edit(ctx *context.APIContext) {
 
 	form := web.GetForm[*api.EditOrgOption](ctx)
 
-	if err := org.UpdateOrgEmailAddress(ctx, ctx.Org.Organization, form.Email); err != nil {
-		if errors.Is(err, util.ErrInvalidArgument) {
-			ctx.APIError(http.StatusUnprocessableEntity, err.Error())
-			return
-		}
-		ctx.APIErrorInternal(err)
-		return
-	}
-
 	opts := &user_service.UpdateOptions{
 		FullName:                  optional.FromPtr(form.FullName),
 		Description:               optional.FromPtr(form.Description),
 		Website:                   optional.FromPtr(form.Website),
 		Location:                  optional.FromPtr(form.Location),
-		Visibility:                optional.FromMapLookup(api.VisibilityModes, optional.FromPtr(form.Visibility).Value()),
 		RepoAdminChangeTeamAccess: optional.FromPtr(form.RepoAdminChangeTeamAccess),
 	}
-	if err := user_service.UpdateUser(ctx, ctx.Org.Organization.AsUser(), opts); err != nil {
+	if err := db.WithTx(ctx, func(tx gocontext.Context) error {
+		if err := org.UpdateOrgEmailAddress(tx, ctx.Org.Organization, form.Email); err != nil {
+			return err
+		}
+		// With no selected columns XORM could write back stale visibility before the guarded update.
+		if opts.FullName.Has() || opts.Description.Has() || opts.Website.Has() || opts.Location.Has() || opts.RepoAdminChangeTeamAccess.Has() {
+			if err := user_service.UpdateUser(tx, ctx.Org.Organization.AsUser(), opts); err != nil {
+				return err
+			}
+		}
+		if form.Visibility != nil && *form.Visibility != "" {
+			mode, ok := api.OrgVisibilityMode(*form.Visibility)
+			if !ok {
+				return util.NewInvalidArgumentErrorf("invalid organization visibility")
+			}
+			return org.ChangeOrganizationVisibility(tx, ctx.Org.Organization, mode)
+		}
+		return nil
+	}); err != nil {
+		if errors.Is(err, util.ErrInvalidArgument) {
+			ctx.APIError(http.StatusUnprocessableEntity, err.Error())
+			return
+		}
 		ctx.APIErrorInternal(err)
 		return
 	}

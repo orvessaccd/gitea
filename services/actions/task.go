@@ -16,6 +16,7 @@ import (
 	runnerv1 "gitea.dev/actionslib/runner/v1"
 	actions_model "gitea.dev/models/actions"
 	"gitea.dev/models/db"
+	"gitea.dev/models/quota"
 	repo_model "gitea.dev/models/repo"
 	secret_model "gitea.dev/models/secret"
 	"gitea.dev/modules/actions/jobparser"
@@ -53,6 +54,10 @@ func TryPickTask(ctx context.Context, runner *actions_model.ActionRunner) (task 
 		return nil, false, true, nil
 	}
 	task, ok, err = PickTask(ctx, runner)
+	if errors.Is(err, quota.ErrExceeded) {
+		// Quota can become available without a new job bumping the runner's tasks version.
+		return nil, false, true, nil
+	}
 	return task, ok, false, err
 }
 
@@ -90,7 +95,7 @@ func PickTask(ctx context.Context, runner *actions_model.ActionRunner) (*runnerv
 				return nil, false, nil
 			}
 			// task has been finished, remove it
-			_, err = db.DeleteByID[actions_model.ActionRunner](ctx, runner.ID)
+			err = actions_model.DeleteEphemeralRunner(ctx, runner.ID)
 			if err != nil {
 				return nil, false, err
 			}

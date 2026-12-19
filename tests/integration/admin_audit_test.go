@@ -60,7 +60,7 @@ func TestAdminAuditLogAttribution(t *testing.T) {
 	// otherwise anything done in an impersonated session is pinned on the victim.
 	t.Run("Impersonation", func(t *testing.T) {
 		session := loginUser(t, "user1")
-		session.MakeRequest(t, NewRequest(t, "POST", "/-/admin/users/2/impersonate"), http.StatusOK)
+		session.MakeRequest(t, NewRequest(t, "POST", "/-/AdminTools/users/2/impersonate"), http.StatusOK)
 
 		session.MakeRequest(t, NewRequestWithValues(t, "POST", "/user/settings/applications", map[string]string{
 			"name":        "impersonated-token",
@@ -120,33 +120,33 @@ func TestAdminAuditLogExport(t *testing.T) {
 	require.NoError(t, err)
 
 	t.Run("Button", func(t *testing.T) {
-		resp := adminSession.MakeRequest(t, NewRequest(t, "GET", "/-/admin/monitor/audit_logs"), http.StatusOK)
+		resp := adminSession.MakeRequest(t, NewRequest(t, "GET", "/-/AdminTools/monitor/audit_logs"), http.StatusOK)
 		doc := NewHTMLParser(t, resp.Body)
-		assert.Equal(t, 1, doc.doc.Find(`a[href="/-/admin/monitor/audit_logs/export"]`).Length())
+		assert.Equal(t, 1, doc.doc.Find(`a[href="/-/AdminTools/monitor/audit_logs/export"]`).Length())
 	})
 
 	t.Run("Filter", func(t *testing.T) {
-		resp := adminSession.MakeRequest(t, NewRequest(t, "GET", "/-/admin/monitor/audit_logs?action=user:create&actor=user1&origin=api"), http.StatusOK)
+		resp := adminSession.MakeRequest(t, NewRequest(t, "GET", "/-/AdminTools/monitor/audit_logs?action=user:create&actor=user1&origin=api"), http.StatusOK)
 		assert.Contains(t, resp.Body.String(), "Export test event")
 
 		// an actor that did not cause the event filters it out, as does an unknown one
 		for _, actor := range []string{"user2", "does-not-exist"} {
-			resp = adminSession.MakeRequest(t, NewRequest(t, "GET", "/-/admin/monitor/audit_logs?actor="+actor), http.StatusOK)
+			resp = adminSession.MakeRequest(t, NewRequest(t, "GET", "/-/AdminTools/monitor/audit_logs?actor="+actor), http.StatusOK)
 			assert.NotContains(t, resp.Body.String(), "Export test event")
 		}
 	})
 
 	t.Run("FilteredExport", func(t *testing.T) {
-		resp := adminSession.MakeRequest(t, NewRequest(t, "GET", "/-/admin/monitor/audit_logs/export?action=repository:create"), http.StatusOK)
+		resp := adminSession.MakeRequest(t, NewRequest(t, "GET", "/-/AdminTools/monitor/audit_logs/export?action=repository:create"), http.StatusOK)
 		assert.NotContains(t, resp.Body.String(), "Export test event")
 	})
 
 	t.Run("AdminOnly", func(t *testing.T) {
-		userSession.MakeRequest(t, NewRequest(t, "GET", "/-/admin/monitor/audit_logs/export"), http.StatusForbidden)
+		userSession.MakeRequest(t, NewRequest(t, "GET", "/-/AdminTools/monitor/audit_logs/export"), http.StatusForbidden)
 	})
 
 	t.Run("JSONL", func(t *testing.T) {
-		resp := adminSession.MakeRequest(t, NewRequest(t, "GET", "/-/admin/monitor/audit_logs/export"), http.StatusOK)
+		resp := adminSession.MakeRequest(t, NewRequest(t, "GET", "/-/AdminTools/monitor/audit_logs/export"), http.StatusOK)
 
 		contentType, _, err := mime.ParseMediaType(resp.Header().Get("Content-Type"))
 		require.NoError(t, err)
@@ -232,7 +232,7 @@ func TestAuditLogAdministrationEvents(t *testing.T) {
 	t.Run("SystemConfig", func(t *testing.T) {
 		session := loginUser(t, "user1")
 		for range 2 {
-			session.MakeRequest(t, NewRequestWithValues(t, "POST", "/-/admin/config", map[string]string{
+			session.MakeRequest(t, NewRequestWithValues(t, "POST", "/-/AdminTools/config", map[string]string{
 				"key":   "instance.web_banner",
 				"value": `{"DisplayEnabled":true,"ContentMessage":"audit"}`,
 			}), http.StatusOK)
@@ -322,7 +322,7 @@ func TestAuditLogUserEvents(t *testing.T) {
 	t.Run("AdminResetTwoFactor", func(t *testing.T) {
 		session := loginUser(t, "user1")
 		for range 2 {
-			session.MakeRequest(t, NewRequestWithValues(t, "POST", "/-/admin/users/24/edit", map[string]string{
+			session.MakeRequest(t, NewRequestWithValues(t, "POST", "/-/AdminTools/users/24/edit", map[string]string{
 				"login_name": "user24",
 				"login_type": "0-0",
 				"email":      "user24@example.com",

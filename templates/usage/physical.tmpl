@@ -1,0 +1,65 @@
+{{template "admin/layout_head" (dict "pageClass" "admin quotas")}}
+<div class="admin-setting-content">
+	<div class="flex-left-right tw-flex-wrap">
+		<a class="flex-text-inline" href="{{AppSubUrl}}/-/AdminTools/quotas">{{svg "octicon-arrow-left" 16}} {{ctx.Locale.Tr "usage.admin"}}</a>
+		<a class="ui small basic button" href="{{AppSubUrl}}/-/AdminTools/monitor/cron">{{svg "octicon-clock" 16}} {{ctx.Locale.Tr "admin.monitor.cron"}}</a>
+	</div>
+	<h4 class="ui top attached header">{{ctx.Locale.Tr "usage.physical.title"}}</h4>
+	<div class="ui attached segment">
+		{{if .CollectedUnix}}
+			<p class="flex-text-block tw-flex-wrap">{{ctx.Locale.Tr "usage.physical.collected"}} {{DateUtils.FullTime .CollectedUnix}}</p>
+		{{else}}
+			<p>{{ctx.Locale.Tr "usage.physical.empty"}}</p>
+		{{end}}
+		<p>{{ctx.Locale.Tr "usage.physical.schedule"}} <code>quota_physical</code></p>
+	</div>
+	{{if .PhysicalRows}}
+		<div class="ui attached segment">
+			<div class="flex-divided-list items-with-main">
+				{{range .PhysicalRows}}
+					<div class="item">
+						<div class="item-main">
+							<div class="item-title flex-text-block tw-flex-wrap">
+								{{ctx.Locale.Tr (print "usage.physical.kind." .Kind)}}
+								{{if .Backend}}<span class="ui basic small label">{{ctx.Locale.Tr (print "usage.physical.backend." .Backend)}}</span>{{end}}
+								{{if .Skipped}}<span class="ui basic orange small label">{{ctx.Locale.Tr "usage.physical.partial" .Skipped}}</span>{{end}}
+							</div>
+							<div class="item-body flex-text-block tw-flex-wrap">
+								{{if eq .State "ready"}}
+									<span>{{ctx.Locale.Tr "usage.physical.stored"}} <strong>{{FormatByteSize .StoredBytes}}</strong></span>
+									<span>{{ctx.Locale.Tr "usage.physical.objects" .Objects}}</span>
+								{{else}}
+									<span>{{ctx.Locale.Tr (print "usage.physical.state." .State)}}</span>
+								{{end}}
+								{{if .LogicalKnown}}
+									<span>{{ctx.Locale.Tr "usage.physical.logical"}} <strong>{{FormatByteSize .LogicalBytes}}</strong></span>
+									{{if and (eq .State "ready") (not .Skipped)}}
+										<span>{{ctx.Locale.Tr "usage.physical.delta"}} {{if gt .StoredBytes .LogicalBytes}}+{{else if lt .StoredBytes .LogicalBytes}}−{{end}}{{FormatByteSize .Difference}}</span>
+									{{end}}
+								{{else if not (or (eq .Kind "wiki") (eq .Kind "avatars") (eq .Kind "repo_avatars"))}}
+									<span>{{ctx.Locale.Tr "usage.physical.incomplete"}}</span>
+								{{end}}
+							</div>
+							{{if .PendingBytes}}
+								<div class="item-body">{{ctx.Locale.Tr "usage.physical.pending"}} {{FormatByteSize .PendingBytes}}</div>
+							{{end}}
+							{{if .GzipInput}}
+								<div class="item-body">{{ctx.Locale.Tr "usage.physical.compression"}} {{FormatByteSize .GzipInput}} → {{FormatByteSize .GzipStored}}</div>
+							{{end}}
+							{{if .DatabaseBytes}}
+								<div class="item-body">{{ctx.Locale.Tr "usage.physical.database"}} {{FormatByteSize .DatabaseBytes}}</div>
+							{{end}}
+						</div>
+					</div>
+				{{end}}
+			</div>
+		</div>
+	{{end}}
+	<div class="ui bottom attached segment">
+		<p>{{ctx.Locale.Tr "usage.physical.basis"}}</p>
+		<p>{{ctx.Locale.Tr "usage.physical.causes"}}</p>
+		<p>{{ctx.Locale.Tr "usage.physical.unknown"}}</p>
+		<p>{{ctx.Locale.Tr "usage.physical.remote"}} <code>[cron.quota_physical]</code> <code>SCAN_OBJECT_STORAGE = true</code></p>
+	</div>
+</div>
+{{template "admin/layout_footer" .}}

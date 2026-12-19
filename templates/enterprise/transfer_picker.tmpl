@@ -1,0 +1,19 @@
+{{if .Pager.Total}}
+	<div class="flex-left-right tw-mt-2">
+		<button class="btn tw-text-primary text small" type="submit" formnovalidate formaction="{{.Root}}" name="{{.Toggle}}" value="{{if .Manual}}0{{else}}1{{end}}">
+			{{if .Manual}}{{ctx.Locale.Tr "enterprise.transfer.choose_list"}}{{else}}{{ctx.Locale.Tr .Entry}}{{end}}
+		</button>
+		{{if gt .Pager.Current 1}}<input type="hidden" name="{{.Param}}" value="{{.Pager.Current}}">{{end}}
+		{{if and (not .Manual) (gt .Pager.TotalPages 1)}}
+			<div class="flex-text-block">
+				<button class="ui mini basic compact icon button" type="submit" formnovalidate formaction="{{.Root}}" name="pick_{{.Param}}" value="{{.Pager.Previous}}" {{if not .Pager.HasPrevious}}disabled{{end}} aria-label="{{ctx.Locale.Tr "repo.issues.previous"}}">
+					{{svg "octicon-chevron-left"}}
+				</button>
+				<span class="text small muted">{{.Pager.Current}} / {{.Pager.TotalPages}}</span>
+				<button class="ui mini basic compact icon button" type="submit" formnovalidate formaction="{{.Root}}" name="pick_{{.Param}}" value="{{.Pager.Next}}" {{if not .Pager.HasNext}}disabled{{end}} aria-label="{{ctx.Locale.Tr "repo.issues.next"}}">
+					{{svg "octicon-chevron-right"}}
+				</button>
+			</div>
+		{{end}}
+	</div>
+{{end}}

@@ -77,6 +77,16 @@ export type ActionsJob = {
   canRerun: boolean;
   needs?: string[];
   duration: string;
+  cloud?: {
+    runner: string;
+    limit: string;
+    egress?: string;
+    pricesLink: string;
+    pricesText: string;
+    notice?: string;
+    link?: string;
+    linkText?: string;
+  };
 
   isReusableCaller: boolean;
   parentJobID: number; // 0 for top-level jobs.

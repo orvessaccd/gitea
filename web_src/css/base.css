@@ -78,6 +78,16 @@ html, body {
   font-size: 14px;
 }
 
+html {
+  scrollbar-gutter: stable;
+}
+
+@supports not (scrollbar-gutter: stable) {
+  body {
+    overflow-y: scroll;
+  }
+}
+
 body {
   line-height: 20px;
   font-family: var(--fonts-regular);

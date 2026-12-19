@@ -1,0 +1,74 @@
+.cloud-pricing-selector .ui.dropdown {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.cloud-pricing .cloud-pricing-rule {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
+  align-items: end;
+  gap: 1rem;
+}
+
+.cloud-pricing .ui.form .cloud-pricing-rule .field {
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.cloud-pricing .ui.table {
+  table-layout: fixed;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.cloud-pricing .ui.table th[scope="row"] {
+  text-align: start;
+  font-weight: var(--font-weight-medium);
+}
+
+.cloud-pricing .cloud-pricing-inputs thead th:first-child {
+  width: 23%;
+}
+
+.cloud-pricing .cloud-pricing-inputs small {
+  display: block;
+  margin-top: .25rem;
+  font-size: .9em;
+}
+
+.cloud-pricing .cloud-pricing-label {
+  display: block;
+  margin-bottom: .35rem;
+}
+
+.cloud-pricing .cloud-pricing-totals :is(th, td):not(:first-child) {
+  text-align: end;
+}
+
+.cloud-pricing .ui.table.cloud-pricing-totals tfoot :is(th, td) {
+  background: var(--color-box-header);
+  font-weight: var(--font-weight-semibold);
+}
+
+.cloud-pricing .cloud-pricing-totals[aria-busy="true"] td {
+  opacity: .6;
+}
+
+@media (max-width: 767.98px) {
+  .cloud-pricing .ui.table :is(th, td) {
+    padding: .55rem .35rem;
+  }
+
+  .cloud-pricing .cloud-pricing-inputs .muted {
+    display: block;
+  }
+
+  .cloud-pricing .ui.form .cloud-pricing-inputs input {
+    min-width: 0;
+    padding-inline: .4rem;
+  }
+
+  .cloud-pricing .cloud-pricing-totals thead th:first-child {
+    width: 17%;
+  }
+}

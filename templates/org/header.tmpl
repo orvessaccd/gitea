@@ -1,12 +1,47 @@
-<div class="ui container flex-container">
-	<div>{{ctx.AvatarUtils.Avatar .Org 100}}</div>
+<div class="ui container {{if .OwnerEnterprise}}org-enterprise-header{{else}}flex-container{{end}}"{{with .OwnerEnterprise}}{{if .BrandColor}} style="--org-brand: {{.BrandColor}}"{{end}}{{end}}>
+	{{with .OwnerEnterprise}}
+		<nav class="org-parent-trail" aria-label="{{ctx.Locale.Tr "enterprise.org_parent"}}">
+			<a class="flex-text-block muted" href="{{.Link}}">
+				{{template "enterprise/avatar" .}}
+				<span class="tw-shrink-0">{{ctx.Locale.Tr "enterprise.org_parent"}}</span>
+				<strong class="gt-ellipsis" data-tooltip-content="{{.Name}}">{{.Name}}</strong>
+			</a>
+			<a class="flex-text-block" href="{{.Link}}/orgs">
+				{{svg "octicon-arrow-left" 16}} {{ctx.Locale.Tr "enterprise.org_directory"}}
+			</a>
+		</nav>
+		<a class="org-profile-avatar" href="{{$.Org.HomeLink}}" aria-label="{{$.Org.DisplayName}}">
+			{{ctx.AvatarUtils.Avatar $.Org 80}}
+			<span class="org-enterprise-badge">{{svg "octicon-briefcase" 14}}</span>
+		</a>
+	{{else}}
+		<div>{{ctx.AvatarUtils.Avatar .Org 100}}</div>
+	{{end}}
 	<div class="flex-relaxed-list tw-flex-1 tw-break-anywhere">
 		<div class="ui header flex-left-right tw-m-0">
-			<div class="flex-text-block">
-				<span class="tw-text-24">{{.Org.DisplayName}}</span>
-				{{if .Org.Visibility.IsLimited}}<span class="ui large basic horizontal label">{{ctx.Locale.Tr "org.settings.visibility.limited_shortname"}}</span>{{end}}
-				{{if .Org.Visibility.IsPrivate}}<span class="ui large basic horizontal label">{{ctx.Locale.Tr "org.settings.visibility.private_shortname"}}</span>{{end}}
-			</div>
+			{{if .OwnerEnterprise}}
+				<h1 class="flex-text-block tw-flex-wrap tw-m-0 tw-text-24">
+					<a class="muted" href="{{.Org.HomeLink}}">{{.Org.DisplayName}}</a>
+					<span class="ui basic label org-visibility">
+						{{if .Org.Visibility.IsPublic}}
+							{{svg "octicon-globe"}} {{ctx.Locale.Tr "org.settings.visibility.public"}}
+						{{else if .Org.Visibility.IsLimited}}
+							{{svg "octicon-people"}} {{ctx.Locale.Tr "org.settings.visibility.limited_shortname"}}
+						{{else if .Org.Visibility.IsInternal}}
+							{{svg "octicon-shield-lock"}} {{ctx.Locale.Tr "org.settings.visibility.internal_shortname"}}
+						{{else}}
+							{{svg "octicon-lock"}} {{ctx.Locale.Tr "org.settings.visibility.private_shortname"}}
+						{{end}}
+					</span>
+				</h1>
+			{{else}}
+				<div class="flex-text-block">
+					<span class="tw-text-24">{{.Org.DisplayName}}</span>
+					{{if .Org.Visibility.IsLimited}}<span class="ui large basic horizontal label">{{ctx.Locale.Tr "org.settings.visibility.limited_shortname"}}</span>{{end}}
+					{{if .Org.Visibility.IsPrivate}}<span class="ui large basic horizontal label">{{ctx.Locale.Tr "org.settings.visibility.private_shortname"}}</span>{{end}}
+					{{if .Org.Visibility.IsInternal}}<span class="ui large basic horizontal label">{{ctx.Locale.Tr "org.settings.visibility.internal_shortname"}}</span>{{end}}
+				</div>
+			{{end}}
 			<div class="flex-text-block">
 				{{if .EnableFeed}}
 					<a class="ui basic label button" href="{{.Org.HomeLink}}.rss" data-tooltip-content="{{ctx.Locale.Tr "rss_feed"}}">
@@ -21,7 +56,10 @@
 		{{if .RenderedDescription}}
 			<div class="render-content markup">{{.RenderedDescription}}</div>
 		{{end}}
-		<div>
+		<div{{if .OwnerEnterprise}} class="org-profile-details"{{end}}>
+			{{if and .OwnerEnterprise (ne .Org.DisplayName .Org.Name)}}
+				<span class="flex-text-block tw-text-text-light">{{svg "octicon-organization"}} {{.Org.Name}}</span>
+			{{end}}
 			{{if .Org.Location}}
 				<div class="flex-text-block">{{svg "octicon-location"}} <span>{{.Org.Location}}</span></div>
 			{{end}}

@@ -18,6 +18,7 @@ import (
 	issues_model "gitea.dev/models/issues"
 	"gitea.dev/models/organization"
 	repo_model "gitea.dev/models/repo"
+	"gitea.dev/models/unit"
 	user_model "gitea.dev/models/user"
 	"gitea.dev/modules/git"
 	"gitea.dev/modules/log"
@@ -278,6 +279,9 @@ func (a *Action) ShortRepoPath(ctx context.Context) string {
 
 // GetRepoLink returns relative link to action repository.
 func (a *Action) GetRepoLink(ctx context.Context) string {
+	if a.Repo != nil && a.Repo.Owner != nil {
+		return a.Repo.Link()
+	}
 	// path.Join will skip empty strings
 	return path.Join(setting.AppSubURL, "/", url.PathEscape(a.GetRepoUserName(ctx)), url.PathEscape(a.GetRepoName(ctx)))
 }
@@ -460,6 +464,30 @@ func FeedDateCond(opts GetFeedsOptions) builder.Cond {
 	return cond
 }
 
+// An earlier subscription does not authorize a unit after an enterprise transfer
+// or removal. Evaluate this before counting and paging, including on the actor's own feed.
+func activityRepoCondition(ctx context.Context, actor *user_model.User) builder.Cond {
+	allowed := repo_model.AllowedOwnerRequestCond(ctx, actor)
+	repos := repo_model.AccessibleRepoIDsQuery(actor).And(allowed)
+	if actor == nil || actor.ID <= 0 {
+		return builder.In("repo_id", repos)
+	}
+	visible := builder.NotIn("repository.owner_id", builder.Select("org_id").From("enterprise_org"))
+	visible = visible.Or(builder.In("`action`.op_type", ActionCreateRepo, ActionRenameRepo, ActionWatchRepo, ActionStarRepo, ActionTransferRepo))
+	for _, group := range []struct {
+		typ    unit.Type
+		events []ActionType
+	}{
+		{unit.TypeCode, []ActionType{ActionCommitRepo, ActionPushTag, ActionDeleteBranch, ActionDeleteTag, ActionMirrorSyncPush, ActionMirrorSyncCreate, ActionMirrorSyncDelete}},
+		{unit.TypeIssues, []ActionType{ActionCreateIssue, ActionCommentIssue, ActionCloseIssue, ActionReopenIssue}},
+		{unit.TypePullRequests, []ActionType{ActionCreatePullRequest, ActionMergePullRequest, ActionClosePullRequest, ActionReopenPullRequest, ActionApprovePullRequest, ActionRejectPullRequest, ActionCommentPull, ActionPullReviewDismissed, ActionPullRequestReadyForReview, ActionAutoMergePullRequest}},
+		{unit.TypeReleases, []ActionType{ActionPublishRelease}},
+	} {
+		visible = visible.Or(builder.In("`action`.op_type", group.events).And(repo_model.AccessibleRepositoryCondition(actor, group.typ)))
+	}
+	return builder.Exists(repos.And(builder.Expr("repository.id = `action`.repo_id")).And(visible))
+}
+
 func ActivityQueryCondition(ctx context.Context, opts GetFeedsOptions) (builder.Cond, error) {
 	cond := builder.NewCond()
 
@@ -504,7 +532,7 @@ func ActivityQueryCondition(ctx context.Context, opts GetFeedsOptions) (builder.
 
 	// check readable repositories by doer/actor
 	if !user_model.DoerIsSiteAdminFullAccess(opts.Actor) {
-		cond = cond.And(builder.In("repo_id", repo_model.AccessibleRepoIDsQuery(opts.Actor)))
+		cond = cond.And(activityRepoCondition(ctx, opts.Actor))
 	}
 
 	if opts.RequestedRepo != nil {

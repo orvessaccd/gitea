@@ -71,7 +71,7 @@ func TestActionsJobQueue(t *testing.T) {
 		return `#actions-job-queue-filter a[href^="?repo_id=` + strconv.FormatInt(repoID, 10) + `&"]`
 	}
 
-	const adminJobQueue = "/-/admin/actions/job_queue"
+	const adminJobQueue = "/-/AdminTools/actions/job_queue"
 	unfiltered, unfilteredDoc := adminGet(adminJobQueue)
 	assert.Contains(t, unfiltered, queuedJobName)
 	assert.Contains(t, unfiltered, otherJobName)

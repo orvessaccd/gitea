@@ -157,7 +157,7 @@ func WebAuthnPasskeyLogin(ctx *context.Context) {
 	}
 
 	remember := false // TODO: implement remember me
-	handleSignInFull(ctx, user, remember)
+	handleSignInFull(ctx, user, remember, signInProof{secondFactor: cred.Flags.UserVerified})
 	if ctx.Written() {
 		return
 	}
@@ -275,7 +275,7 @@ func WebAuthnLoginAssertionPost(ctx *context.Context) {
 	}
 
 	remember := ctx.Session.Get("twofaRemember").(bool) //nolint:forcetypeassert // must exist
-	handleSignInFull(ctx, user, remember)
+	handleSignInFull(ctx, user, remember, verifiedSecondFactor(ctx))
 	if ctx.Written() {
 		return
 	}

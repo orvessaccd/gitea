@@ -81,6 +81,10 @@ func RequestContextHandler() func(h http.Handler) http.Handler {
 
 			defer func() {
 				if recovered := recover(); recovered != nil {
+					// Let net/http abort an incomplete stream without appending an HTML error page.
+					if recovered == http.ErrAbortHandler {
+						panic(recovered)
+					}
 					renderPanicErrorPage(respWriter, req, recovered) // it should never panic, and it handles the stack trace internally
 				}
 			}()

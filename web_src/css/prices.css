@@ -1,0 +1,131 @@
+.resource-prices .prices-public {
+  max-width: 60rem;
+  padding-block: 1.5rem 2rem;
+}
+
+.resource-prices .prices-public > h1 {
+  margin-bottom: 1.5rem;
+}
+
+.resource-prices .price-currency {
+  color: var(--color-text-light);
+  font-size: .875rem;
+  letter-spacing: .04em;
+}
+
+.resource-prices .price-table-wrap {
+  border: 1px solid var(--color-secondary);
+  border-top: 0;
+  border-radius: 0 0 var(--border-radius-medium) var(--border-radius-medium);
+  overflow: hidden;
+}
+
+.resource-prices .price-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  background: var(--color-box-body);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.resource-prices .price-table :is(th, td) {
+  padding: .8rem 1rem;
+  text-align: start;
+  line-height: var(--line-height-default);
+}
+
+.resource-prices .price-table tr > :first-child {
+  width: 42%;
+}
+
+.resource-prices .price-table tr > :last-child:not([colspan]),
+.resource-prices .price-groups-table tr > :nth-child(2) {
+  text-align: end;
+}
+
+.resource-prices .price-table :is(tbody, tfoot) tr {
+  border-top: 1px solid var(--color-secondary);
+}
+
+.resource-prices .price-table th {
+  font-weight: var(--font-weight-medium);
+}
+
+.resource-prices .price-table thead,
+.resource-prices .price-table tfoot {
+  background: var(--color-box-header);
+}
+
+.resource-prices .price-table thead {
+  color: var(--color-text-light);
+}
+
+.resource-prices .price-table tbody tr:hover {
+  background: var(--color-hover);
+}
+
+.resource-prices .price-table code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.resource-prices .ui.form .price-table input {
+  max-width: 13rem;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.resource-prices .prices-save {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  margin-top: 1rem;
+  gap: .75rem;
+}
+
+.resource-prices .ui.form .prices-save .field {
+  margin: 0;
+  flex: 1 1 17rem;
+}
+
+.resource-prices .prices-groups {
+  margin-top: 2rem;
+  scroll-margin-top: 1rem;
+}
+
+.resource-prices .prices-groups .ui.header {
+  gap: .75rem;
+}
+
+.resource-prices .prices-groups h2 {
+  font-size: inherit;
+  margin: 0;
+}
+
+.resource-prices .prices-groups .ui.form {
+  min-width: 0;
+}
+
+@media (max-width: 767.98px) {
+  .resource-prices .price-table :is(th, td) {
+    padding: .65rem .45rem;
+  }
+
+  .resource-prices .price-table tr > :first-child {
+    width: 36%;
+  }
+
+  .resource-prices .price-table:not(.price-groups-table) tr > :last-child {
+    width: 37%;
+  }
+
+  .resource-prices .ui.form .price-table input {
+    padding-inline: .35rem;
+  }
+
+  .resource-prices .prices-save button,
+  .resource-prices .prices-groups .ui.form {
+    width: 100%;
+  }
+}

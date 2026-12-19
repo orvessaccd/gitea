@@ -1,0 +1,58 @@
+<h4 class="ui top attached header flex-left-right">
+	<span>{{.Title}}</span>
+	{{if and .Transfer .Transfer.ID}}
+		<a class="muted flex-text-inline" href="{{.TransferView.Requests .Transfer}}">
+			{{svg "octicon-arrow-left"}}
+			{{if eq .Transfer.Status "pending"}}{{ctx.Locale.Tr "enterprise.transfer.back_requests"}}{{else}}{{ctx.Locale.Tr "enterprise.transfer.back_history"}}{{end}}
+		</a>
+	{{else}}
+		{{template "enterprise/transfer_back" .}}
+	{{end}}
+</h4>
+{{if .Transfer}}
+	{{template "enterprise/transfer" .}}
+{{else}}
+	{{if not .History}}
+		<div class="ui attached segment">
+			{{template "enterprise/transfer_form" .}}
+		</div>
+	{{end}}
+	<div id="requests" class="ui attached segment">
+		<div class="flex-left-right">
+			<div class="flex-text-block">
+				{{if .History}}
+					<strong>{{ctx.Locale.Tr "enterprise.transfer.history"}}</strong>
+				{{else}}
+					<strong>{{ctx.Locale.Tr "enterprise.transfer.pending"}}</strong>
+				{{end}}
+				<span class="ui small label">{{.Total}}</span>
+			</div>
+			{{if .History}}
+				<a class="flex-text-inline" href="{{.TransferView.List}}">{{svg "octicon-arrow-left"}} {{ctx.Locale.Tr "enterprise.transfer.title"}}</a>
+			{{else}}
+				<a class="flex-text-inline" href="{{.TransferView.History}}">{{svg "octicon-history"}} {{ctx.Locale.Tr "enterprise.transfer.history"}}</a>
+			{{end}}
+		</div>
+		{{if .Transfers}}
+			<div class="divider"></div>
+			<div class="flex-divided-list items-with-main">
+				{{range $item := .Transfers}}
+					<div class="item tw-items-center">
+						<div class="item-main">
+							{{template "enterprise/transfer_parties" dict "Transfer" $item "TransferParties" $.TransferParties}}
+							<div class="item-body">{{DateUtils.TimeSince $item.UpdatedUnix}}</div>
+						</div>
+						<div class="item-trailing">
+							<a class="ui small basic button" href="{{$.TransferView.Detail $item.ID}}">{{ctx.Locale.Tr "enterprise.portal.details"}}</a>
+						</div>
+					</div>
+				{{end}}
+			</div>
+		{{else}}
+			<p class="text muted tw-mt-3">
+				{{if .History}}{{ctx.Locale.Tr "enterprise.transfer.no_history"}}{{else}}{{ctx.Locale.Tr "enterprise.transfer.empty"}}{{end}}
+			</p>
+		{{end}}
+	</div>
+	{{template "base/paginate" .}}
+{{end}}

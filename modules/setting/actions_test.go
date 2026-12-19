@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"gitea.dev/modules/test"
 
@@ -65,6 +66,24 @@ STORAGE_TYPE = s3
 		} else {
 			assert.Equal(t, "actions_artifacts", filepath.Base(Actions.ArtifactStorage.Path))
 		}
+	}
+}
+
+func TestActionsEndlessTaskTimeout(t *testing.T) {
+	defer test.MockVariableValue(&Actions, Actions)()
+	for _, tc := range []struct {
+		value string
+		want  time.Duration
+	}{
+		{"0s", 3 * time.Hour},
+		{"-1s", 3 * time.Hour},
+		{"20m", 20 * time.Minute},
+		{"4h", 4 * time.Hour},
+	} {
+		cfg, err := NewConfigProviderFromData("[actions]\nENDLESS_TASK_TIMEOUT = " + tc.value)
+		require.NoError(t, err)
+		require.NoError(t, loadActionsFrom(cfg))
+		assert.Equal(t, tc.want, Actions.EndlessTaskTimeout)
 	}
 }
 

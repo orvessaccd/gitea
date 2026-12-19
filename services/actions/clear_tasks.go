@@ -38,6 +38,13 @@ func StopEndlessTasks(ctx context.Context) error {
 	}, actions_model.StatusRunning)
 }
 
+// StopOverdueTasks also catches runners sending only logs, without state reports.
+func StopOverdueTasks(ctx context.Context) error {
+	return stopTasksByStatuses(ctx, actions_model.FindTaskOptions{
+		DeadlineAtOrBefore: timeutil.TimeStampNow(),
+	}, actions_model.StatusRunning)
+}
+
 func stopTasksByStatuses(ctx context.Context, opts actions_model.FindTaskOptions, statuses ...actions_model.Status) error {
 	for _, status := range statuses {
 		optsByStatus := opts
@@ -157,39 +164,53 @@ func stopTasks(ctx context.Context, opts actions_model.FindTaskOptions) error {
 	jobs := make([]*actions_model.ActionRunJob, 0, len(tasks))
 	for _, task := range tasks {
 		if err := db.WithTx(ctx, func(ctx context.Context) error {
-			stopStatus := actions_model.StatusFailure
-			if task.Status == actions_model.StatusCancelling {
-				stopStatus = actions_model.StatusCancelled
-			}
-			if err := actions_model.StopTask(ctx, task.ID, stopStatus); err != nil {
+			if err := stopScannedTask(ctx, task, opts); err != nil {
 				return err
 			}
 			if err := task.LoadJob(ctx); err != nil {
 				return err
 			}
-			jobs = append(jobs, task.Job)
+			if task.Job.Status.IsDone() {
+				jobs = append(jobs, task.Job)
+			}
 			return nil
 		}); err != nil {
 			log.Warn("Cannot stop task %v: %v", task.ID, err)
 			continue
 		}
 
-		remove, err := actions.TransferLogs(ctx, task.LogFilename)
-		if err != nil {
-			log.Warn("Cannot transfer logs of task %v: %v", task.ID, err)
-			continue
+		if task.Job.Status.IsDone() {
+			archiveStoppedTaskLogs(ctx, task)
 		}
-		task.LogInStorage = true
-		if err := actions_model.UpdateTask(ctx, task, "log_in_storage"); err != nil {
-			log.Warn("Cannot update task %v: %v", task.ID, err)
-			continue
-		}
-		remove()
 	}
 
 	notifyAndEmitFinishedJobs(ctx, jobs)
 
 	return nil
+}
+
+func stopScannedTask(ctx context.Context, task *actions_model.ActionTask, opts actions_model.FindTaskOptions) error {
+	if task.Status == actions_model.StatusCancelling {
+		return actions_model.StopTask(ctx, task.ID, actions_model.StatusCancelled)
+	}
+	if opts.DeadlineAtOrBefore > 0 || opts.StartedBefore > 0 {
+		return actions_model.StopTimedOutTask(ctx, task.ID, opts.DeadlineAtOrBefore > 0)
+	}
+	return actions_model.StopTask(ctx, task.ID, actions_model.StatusFailure)
+}
+
+func archiveStoppedTaskLogs(ctx context.Context, task *actions_model.ActionTask) {
+	remove, err := actions.TransferLogs(ctx, task.LogFilename)
+	if err != nil {
+		log.Warn("Cannot transfer logs of task %v: %v", task.ID, err)
+		return
+	}
+	task.LogInStorage = true
+	if err := actions_model.UpdateTask(ctx, task, "log_in_storage"); err != nil {
+		log.Warn("Cannot update task %v: %v", task.ID, err)
+		return
+	}
+	remove()
 }
 
 // CancelAbandonedJobs cancels jobs that have not been picked by any runner for a long time

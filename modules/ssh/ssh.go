@@ -73,8 +73,11 @@ func sessionHandler(session *sshSession) int {
 	}
 
 	cmd := process.CommandContext(graceful.GetManager().HammerContext(), setting.AppPath, args...)
+	clientIP, clientPort, _ := net.SplitHostPort(session.conn.RemoteAddr().String())
+	serverIP, serverPort, _ := net.SplitHostPort(session.conn.LocalAddr().String())
 	cmd.Env = append(
 		os.Environ(),
+		"SSH_CONNECTION="+strings.Join([]string{clientIP, clientPort, serverIP, serverPort}, " "),
 		"SSH_ORIGINAL_COMMAND="+session.rawCmd,
 		"SKIP_MINWINSVC=1",
 		"GIT_PROTOCOL="+gitProtocol,

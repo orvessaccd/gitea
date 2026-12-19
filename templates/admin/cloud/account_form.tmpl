@@ -1,0 +1,45 @@
+{{$account := .CloudAccount}}
+<h4 class="ui top attached header">{{ctx.Locale.Tr (Iif (gt $account.ID 0) "cloud_runner.config.update_accounts" "cloud_runner.config.create_accounts")}}</h4>
+<div class="ui bottom attached segment">
+	<form class="ui form form-fetch-action" action="{{.Link}}" method="post" autocomplete="off">
+		<input type="hidden" name="tab" value="accounts">
+		<input type="hidden" name="op" value="{{if $account.ID}}update{{else}}create{{end}}">
+		{{if $account.ID}}
+			<input type="hidden" name="id" value="{{$account.ID}}">
+			<input type="hidden" name="revision" value="{{$account.Revision}}">
+			<input type="hidden" name="page" value="{{.CloudConfigPage}}">
+		{{end}}
+		<div class="two fields">
+			<div class="required field tw-w-full tw-min-w-0">
+				<label>{{ctx.Locale.Tr "cloud_runner.config.account_name"}}</label>
+				<input type="text" name="name" maxlength="100" value="{{$account.Name}}" required>
+			</div>
+			<div class="required field tw-w-full tw-min-w-0">
+				<label for="cloud-account-provider">{{ctx.Locale.Tr "cloud_runner.config.provider"}}</label>
+				<div class="native-select">
+					<select class="tw-w-full tw-min-w-0" name="provider" id="cloud-account-provider" required>
+						<option value="aliyun" {{if eq $account.Provider "aliyun"}}selected{{end}}>{{ctx.Locale.Tr "cloud_runner.config.aliyun"}}</option>
+						<option value="tencent" {{if eq $account.Provider "tencent"}}selected{{end}}>{{ctx.Locale.Tr "cloud_runner.config.tencent"}}</option>
+					</select>
+				</div>
+			</div>
+		</div>
+		<h4 class="ui dividing header">{{ctx.Locale.Tr "cloud_runner.config.credentials"}}</h4>
+		<p class="muted">{{ctx.Locale.Tr (Iif (gt $account.ID 0) "cloud_runner.config.keys_edit" "cloud_runner.config.keys_new")}}</p>
+		<div class="two fields">
+			<div class="{{if not $account.ID}}required {{end}}field tw-w-full tw-min-w-0">
+				<label>{{ctx.Locale.Tr "cloud_runner.config.access_key"}}</label>
+				<input type="password" name="access_key" autocomplete="new-password" spellcheck="false" maxlength="4096" {{if not $account.ID}}required{{end}}>
+			</div>
+			<div class="{{if not $account.ID}}required {{end}}field tw-w-full tw-min-w-0">
+				<label>{{ctx.Locale.Tr "cloud_runner.config.secret_key"}}</label>
+				<input type="password" name="secret_key" autocomplete="new-password" spellcheck="false" maxlength="4096" {{if not $account.ID}}required{{end}}>
+			</div>
+		</div>
+		{{if not $account.ID}}<p class="help">{{ctx.Locale.Tr "cloud_runner.config.off_by_default"}}</p>{{end}}
+		<div class="flex-text-block tw-flex-wrap">
+			<button type="submit" class="ui primary button">{{ctx.Locale.Tr "save"}}</button>
+			<a class="ui button" href="{{QueryBuild .Link "tab" "accounts" "page" .CloudConfigPage}}">{{ctx.Locale.Tr "cancel"}}</a>
+		</div>
+	</form>
+</div>

@@ -1,0 +1,6 @@
+{{if .Item}}
+	<div class="text small muted tw-mt-1">{{ctx.Locale.Tr (print "usage.item." .Resource)}} {{.Item}}</div>
+{{end}}
+{{if .RetentionDays}}
+	<div class="text small muted tw-mt-1">{{ctx.Locale.Tr "usage.retained" .RetentionDays}}</div>
+{{end}}

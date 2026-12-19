@@ -24,7 +24,6 @@ import (
 	"gitea.dev/modules/log"
 	"gitea.dev/modules/markup"
 	"gitea.dev/modules/setting"
-	"gitea.dev/modules/structs"
 	"gitea.dev/modules/templates"
 	"gitea.dev/modules/util"
 	"gitea.dev/modules/validation"
@@ -821,7 +820,7 @@ func handleSettingsPostTransfer(ctx *context.Context) {
 	}
 
 	if newOwner.Type == user_model.UserTypeOrganization {
-		if !ctx.Doer.IsAdmin && newOwner.Visibility == structs.VisibleTypePrivate && !organization.OrgFromUser(newOwner).HasMemberWithUserID(ctx, ctx.Doer.ID) {
+		if !organization.HasOrgOrUserVisible(ctx, newOwner, ctx.Doer) {
 			// The user shouldn't know about this organization
 			ctx.JSONError(ctx.Tr("form.enterred_invalid_owner_name"))
 			return

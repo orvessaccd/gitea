@@ -63,6 +63,10 @@ type JobListItem = {
   depth: number;
 };
 
+function cloudJobLabel(cloud: NonNullable<ActionsJob['cloud']>) {
+  return [cloud.runner, cloud.limit, cloud.egress, cloud.notice].filter(Boolean).join(' · ');
+}
+
 // Caller jobs default to collapsed. Membership in this set means "user has manually expanded this caller"
 const expandedJobIDs = ref(new Set<number>());
 
@@ -277,6 +281,15 @@ onBeforeUnmount(() => {
             >
               <ActionStatusIcon :locale-status="locale.status[item.job.status]" :status="item.job.status" icon-variant="circle-fill"/>
               <span class="tw-min-w-0 gt-ellipsis">{{ item.job.name }}</span>
+              <span
+                v-if="item.job.cloud"
+                class="flex-text-inline"
+                role="img"
+                :aria-label="cloudJobLabel(item.job.cloud)"
+                :data-tooltip-content="cloudJobLabel(item.job.cloud)"
+              >
+                <SvgIcon name="octicon-clock" :size="14"/>
+              </span>
               <SvgIcon name="octicon-sync" role="button" :data-tooltip-content="locale.rerun" class="job-rerun-button tw-cursor-pointer link-action interact-fg" :data-url="`${run.link}/jobs/${item.job.id}/rerun`" v-if="item.job.canRerun"/>
               <span class="job-duration">{{ item.job.duration }}</span>
             </a>

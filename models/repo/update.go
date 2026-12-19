@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"gitea.dev/models/db"
+	"gitea.dev/models/quota"
 	"gitea.dev/modules/util"
 )
 
@@ -104,12 +105,33 @@ func (err ErrRepoFilesAlreadyExist) Unwrap() error {
 	return util.ErrAlreadyExist
 }
 
-// UpdateRepoSize updates the repository size, calculating it using getDirectorySize
+// UpdateRepoSize records the measured Git size. LFS is charged separately by
+// object ID, because an owner may share a blob across several repositories.
 func UpdateRepoSize(ctx context.Context, repoID, gitSize, lfsSize int64) error {
-	_, err := db.GetEngine(ctx).ID(repoID).Cols("size", "git_size", "lfs_size").NoAutoTime().Update(&Repository{
-		Size:    gitSize + lfsSize,
-		GitSize: gitSize,
-		LFSSize: lfsSize,
+	return db.WithTx(ctx, func(ctx context.Context) error {
+		ownerID, err := quota.LockRepositoryInventory(ctx, repoID)
+		if err != nil {
+			return err
+		}
+		var repo Repository
+		if _, err := db.GetEngine(ctx).ID(repoID).Cols("status", "git_size").Get(&repo); err != nil {
+			return err
+		}
+		// Initial clones can still be rolled back. Already accepted pushes and
+		// scheduled measurements must report the actual size even when over limit.
+		if repo.IsBeingMigrated() && gitSize > repo.GitSize {
+			if err := quota.Check(ctx, ownerID, "git_bytes", gitSize-repo.GitSize); err != nil {
+				return err
+			}
+		}
+		if err := quota.SetGauge(ctx, quota.Event{OwnerID: ownerID, RepoID: repoID, ObjectKind: "repository", ObjectID: repoID, Resource: "git_bytes", Amount: gitSize, Source: "git:size"}); err != nil {
+			return err
+		}
+		_, err = db.GetEngine(ctx).ID(repoID).Cols("size", "git_size", "lfs_size").NoAutoTime().Update(&Repository{
+			Size:    gitSize + lfsSize,
+			GitSize: gitSize,
+			LFSSize: lfsSize,
+		})
+		return err
 	})
-	return err
 }

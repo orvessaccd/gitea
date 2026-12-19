@@ -9,10 +9,12 @@ import (
 	"testing"
 	"time"
 
+	runnerv1 "gitea.dev/actionslib/runner/v1"
 	actions_model "gitea.dev/models/actions"
 	"gitea.dev/models/db"
 	repo_model "gitea.dev/models/repo"
 	"gitea.dev/models/unittest"
+	actions_module "gitea.dev/modules/actions"
 	"gitea.dev/modules/container"
 	"gitea.dev/modules/git"
 	"gitea.dev/modules/optional"
@@ -22,6 +24,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 func insertCleanupRun(t *testing.T, index int64, status actions_model.Status, created timeutil.TimeStamp) *actions_model.ActionRun {
@@ -153,4 +156,42 @@ func TestCleanupRetentionZeroKeepsForever(t *testing.T) {
 		assert.NotContains(t, ids, art.ID)
 		assert.Contains(t, ids, past.ID)
 	})
+}
+
+func TestCleanupLogRetentionSnapshots(t *testing.T) {
+	require.NoError(t, unittest.PrepareTestDatabase())
+	defer test.MockVariableValue(&setting.Actions.LogRetentionDays, 0)()
+	ctx := t.Context()
+	now := timeutil.TimeStampNow()
+	past := now.Add(-3 * timeutil.Day)
+	newTask := func(days int64, stopped timeutil.TimeStamp, name string) *actions_model.ActionTask {
+		t.Helper()
+		task := &actions_model.ActionTask{RepoID: 1, OwnerID: 2, LogRetentionDays: days, Stopped: stopped, LogFilename: name, TokenHash: name}
+		require.NoError(t, db.Insert(ctx, task))
+		return task
+	}
+	expired := newTask(2, past, "expired-test.log")
+	_, err := actions_module.WriteLogs(ctx, expired.LogFilename, 0, []*runnerv1.LogRow{{Time: timestamppb.Now(), Content: "log"}})
+	require.NoError(t, err)
+	keep := []*actions_model.ActionTask{
+		newTask(7, past, "keep-week"),
+		newTask(-1, past, "keep-forever"),
+		newTask(0, past, "keep-legacy"),
+		newTask(1, 0, "keep-running"),
+	}
+	require.NoError(t, CleanupExpiredLogs(ctx))
+	assert.True(t, unittest.AssertExistsAndLoadBean(t, &actions_model.ActionTask{ID: expired.ID}).LogExpired)
+	_, err = actions_module.OpenLogs(ctx, false, expired.LogFilename)
+	require.Error(t, err)
+	for _, task := range keep {
+		assert.False(t, unittest.AssertExistsAndLoadBean(t, &actions_model.ActionTask{ID: task.ID}).LogExpired, task.LogFilename)
+	}
+	setting.Actions.LogRetentionDays = 1
+	tasks, err := actions_model.FindOldTasksToExpire(ctx, now, 1000)
+	require.NoError(t, err)
+	ids := container.FilterSlice(tasks, func(task *actions_model.ActionTask) (int64, bool) { return task.ID, true })
+	assert.Contains(t, ids, keep[2].ID)
+	assert.NotContains(t, ids, keep[1].ID)
+	assert.NotContains(t, ids, keep[0].ID)
+	assert.NotContains(t, ids, keep[3].ID)
 }

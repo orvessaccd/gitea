@@ -558,6 +558,9 @@ func (repo *Repository) IsGenerated() bool {
 
 // Link returns the repository relative url
 func (repo *Repository) Link() string {
+	if repo.Owner != nil && repo.Owner.ID == repo.OwnerID && repo.Owner.Name == repo.OwnerName {
+		return repo.Owner.HomeLink() + "/" + url.PathEscape(repo.Name)
+	}
 	return setting.AppSubURL + "/" + url.PathEscape(repo.OwnerName) + "/" + url.PathEscape(repo.Name)
 }
 

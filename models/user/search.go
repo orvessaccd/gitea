@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"gitea.dev/models/db"
+	enterprise_model "gitea.dev/models/enterprise"
 	"gitea.dev/modules/container"
 	"gitea.dev/modules/optional"
 	"gitea.dev/modules/structs"
@@ -54,6 +55,7 @@ type SearchUserOptions struct {
 	IsRestricted       optional.Option[bool]
 	IsTwoFactorEnabled optional.Option[bool]
 	IsProhibitLogin    optional.Option[bool]
+	IsEnterpriseOrg    optional.Option[bool]
 }
 
 func (opts *SearchUserOptions) ToOrders() string {
@@ -93,6 +95,11 @@ func (opts *SearchUserOptions) toSearchQueryBase(ctx context.Context) db.Session
 	}
 
 	cond = cond.And(BuildCanSeeUserCondition(opts.Actor))
+	var uid int64
+	if opts.Actor != nil {
+		uid = opts.Actor.ID
+	}
+	cond = cond.And(enterprise_model.AllowedOrgRequestCondition(ctx, uid, "`user`.id"))
 
 	if opts.UID > 0 {
 		cond = cond.And(builder.Eq{"id": opts.UID})
@@ -119,6 +126,15 @@ func (opts *SearchUserOptions) toSearchQueryBase(ctx context.Context) db.Session
 
 	if opts.IsProhibitLogin.Has() {
 		cond = cond.And(builder.Eq{"prohibit_login": opts.IsProhibitLogin.Value()})
+	}
+	if opts.IsEnterpriseOrg.Has() && DoerIsSiteAdminFullAccess(opts.Actor) {
+		linked := builder.Select("org_id").From("enterprise_org")
+		cond = cond.And(builder.Eq{"type": UserTypeOrganization})
+		if opts.IsEnterpriseOrg.Value() {
+			cond = cond.And(builder.In("`user`.id", linked))
+		} else {
+			cond = cond.And(builder.NotIn("`user`.id", linked))
+		}
 	}
 
 	e := db.GetEngine(ctx)
@@ -177,12 +193,14 @@ func BuildCanSeeUserCondition(actor *User) builder.Cond {
 	if actor != nil && !actor.IsAdmin && (canViewPrivate || actor.IsRestricted) {
 		cond = builder.In("`user`.id", builder.Select("org_id").From("org_user").Where(builder.Eq{"uid": actor.ID}))
 		if !actor.IsRestricted {
-			cond = cond.Or(builder.In("`user`.visibility", structs.VisibleTypePublic, structs.VisibleTypeLimited))
+			cond = cond.Or(builder.In("`user`.visibility", structs.VisibleTypePublic, structs.VisibleTypeLimited, structs.VisibleTypeInternal))
 		}
 		cond = cond.Or(builder.Eq{"`user`.id": actor.ID})
 	}
 	if !canViewPrivate {
 		cond = cond.And(builder.In("`user`.visibility", structs.VisibleTypePublic))
+	} else {
+		cond = cond.And(InternalOrgVisibilityCond(actor))
 	}
 	return cond
 }

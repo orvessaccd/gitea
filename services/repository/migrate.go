@@ -230,7 +230,7 @@ func MigrateRepositoryGitData(ctx context.Context, u *user_model.User,
 			}
 
 			if err = repo_module.UpdateRepoSize(ctx, repo); err != nil {
-				log.Error("Failed to update size for repository: %v", err)
+				return nil, fmt.Errorf("initial mirror size: %w", err)
 			}
 
 			// this is necessary for sync local tags from remote
@@ -244,7 +244,7 @@ func MigrateRepositoryGitData(ctx context.Context, u *user_model.User,
 			}
 		} else {
 			if err = repo_module.UpdateRepoSize(ctx, repo); err != nil {
-				log.Error("Failed to update size for repository: %v", err)
+				return nil, fmt.Errorf("initial repository size: %w", err)
 			}
 			if repo, err = CleanUpMigrateInfo(ctx, repo); err != nil {
 				return nil, err

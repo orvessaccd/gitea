@@ -1,0 +1,5 @@
+{{if .Active}}
+	<span class="active item" aria-current="true">{{ctx.Locale.Tr .Label}}</span>
+{{else}}
+	<button class="btn item" type="submit" formnovalidate formaction="{{.Root}}" name="direction" value="{{.Mode}}">{{ctx.Locale.Tr .Label}}</button>
+{{end}}

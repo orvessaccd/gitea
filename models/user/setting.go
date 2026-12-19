@@ -138,6 +138,15 @@ func GetUserSetting(ctx context.Context, userID int64, key string, def ...string
 	return setting.SettingValue, nil
 }
 
+func GetPageRenderTimePreference(ctx context.Context, userID int64) (bool, error) {
+	const key = SettingsKeyShowPageRenderTime
+	// Cache the default too, since most users never set this preference.
+	value, err := cache.GetString(genSettingCacheKey(userID, key), func() (string, error) {
+		return GetUserSetting(ctx, userID, key, "false")
+	})
+	return value == "true", err
+}
+
 // DeleteUserSetting deletes a specific setting for a user
 func DeleteUserSetting(ctx context.Context, userID int64, key string) error {
 	if err := validateUserSettingKey(key); err != nil {

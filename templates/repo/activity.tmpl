@@ -2,9 +2,16 @@
 <div role="main" aria-label="{{.Title}}" class="page-content repository commits">
 	{{template "repo/header" .}}
 	<div class="ui container flex-container">
-		<div class="flex-container-nav">
-			{{template "repo/navbar" .}}
+		<div class="flex-container-nav not-mobile">
+			<div class="ui fluid vertical menu">
+				{{template "repo/navbar" .}}
+			</div>
 		</div>
+		<overflow-menu class="ui secondary pointing tabular borderless menu only-mobile tw-m-0">
+			<div class="overflow-menu-items">
+				{{template "repo/navbar" .}}
+			</div>
+		</overflow-menu>
 		<div class="flex-container-main" data-ref-issue-container>
 			{{if .PageIsPulse}}{{template "repo/pulse" .}}{{end}}
 			{{if .PageIsContributors}}{{template "repo/contributors" .}}{{end}}

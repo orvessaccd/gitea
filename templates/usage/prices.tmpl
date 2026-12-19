@@ -1,0 +1,111 @@
+{{template "base/head" .}}
+<div role="main" aria-label="{{.Title}}" class="page-content resource-prices">
+	<div class="ui container prices-public">
+		{{template "base/alert" .}}
+		<h1 class="ui header">{{.Title}}</h1>
+		{{template "usage/price_table" .}}
+		{{template "usage/price_groups" .}}
+	</div>
+</div>
+{{template "base/footer" .}}
+
+{{define "usage/price_table"}}
+	<section aria-labelledby="prices-site">
+		<h2 class="ui top attached header flex-left-right tw-flex-wrap" id="prices-site">
+			<span>{{ctx.Locale.Tr "prices.site"}}</span>
+			<span class="price-currency">CNY</span>
+		</h2>
+		<div class="ui attached segment">
+			<p class="tw-text-text-light" id="prices-units">{{ctx.Locale.Tr "prices.units"}}</p>
+			<p class="tw-text-text-light">{{ctx.Locale.Tr "prices.runner_scope"}} <a href="#runner-prices">{{ctx.Locale.Tr "prices.groups"}}</a></p>
+			{{if .PageIsAdminPrices}}<p class="tw-text-text-light" id="prices-entry">{{ctx.Locale.Tr "prices.precision"}}</p>{{end}}
+		</div>
+		<div class="price-table-wrap">
+			<table class="price-table" aria-labelledby="prices-site" aria-describedby="prices-units">
+				<thead>
+					<tr>
+						<th scope="col">{{ctx.Locale.Tr "prices.resource"}}</th>
+						<th scope="col">{{ctx.Locale.Tr "prices.unit"}}</th>
+						<th scope="col">{{ctx.Locale.Tr "prices.rate"}}</th>
+					</tr>
+				</thead>
+				<tbody>
+					{{range .PriceRows}}
+						<tr>
+							<th scope="row" id="price-label-{{.Field}}">{{ctx.Locale.Tr .Label}}</th>
+							<td id="price-unit-{{.Field}}">{{ctx.Locale.Tr .Unit}}</td>
+							<td>
+								{{if $.PageIsAdminPrices}}
+									<div class="field">
+										<input type="text" inputmode="decimal" name="{{.Field}}" required maxlength="26" value="{{.Value}}" aria-labelledby="price-label-{{.Field}} price-unit-{{.Field}}" aria-describedby="prices-entry">
+									</div>
+								{{else}}
+									{{.Value}}
+								{{end}}
+							</td>
+						</tr>
+					{{end}}
+				</tbody>
+				<tfoot>
+					<tr>
+						<th scope="row" id="price-limit-label">{{ctx.Locale.Tr "prices.egress_limit"}}</th>
+						<td id="price-limit-unit">GB</td>
+						<td>
+							{{if .PageIsAdminPrices}}
+								<div class="field">
+									<input type="text" inputmode="decimal" name="egress_limit_gb" required maxlength="26" value="{{.EgressLimitGB}}" aria-labelledby="price-limit-label price-limit-unit" aria-describedby="prices-entry">
+								</div>
+							{{else}}
+								{{.EgressLimitGB}}
+							{{end}}
+						</td>
+					</tr>
+				</tfoot>
+			</table>
+		</div>
+	</section>
+{{end}}
+
+{{define "usage/price_groups"}}
+	<section class="prices-groups" aria-labelledby="prices-groups" id="runner-prices">
+		<div class="ui top attached header flex-left-right tw-flex-wrap">
+			<h2 class="flex-text-block" id="prices-groups">{{ctx.Locale.Tr "prices.groups"}} <span class="ui small label">{{.PriceGroupTotal}}</span></h2>
+			{{if .PriceGroupSearch}}
+				<form class="ui form ignore-dirty flex-text-block" action="{{.Link}}#runner-prices" method="get">
+					{{template "shared/search/combo" dict "Value" .Keyword "Placeholder" (ctx.Locale.Tr "prices.find")}}
+					{{if .Keyword}}<a class="muted" href="{{.Link}}#runner-prices">{{ctx.Locale.Tr "filter.clear"}}</a>{{end}}
+				</form>
+			{{end}}
+		</div>
+		<div class="ui attached segment">
+			<p class="tw-text-text-light" id="prices-group-explanation">{{ctx.Locale.Tr "prices.group_help"}}</p>
+		</div>
+		<div class="price-table-wrap">
+			<table class="price-table price-groups-table" aria-labelledby="prices-groups" aria-describedby="prices-group-explanation">
+				<thead>
+					<tr>
+						<th scope="col">{{ctx.Locale.Tr "prices.label"}}</th>
+						<th scope="col">{{ctx.Locale.Tr "prices.standard"}}</th>
+						<th scope="col">{{ctx.Locale.Tr "prices.extended"}}</th>
+					</tr>
+				</thead>
+				<tbody>
+					{{range .PriceGroups}}
+						<tr>
+							<th scope="row"><code>{{.Label}}</code></th>
+							<td>{{with .Standard}}{{.}}{{else}}<span class="tw-text-text-light">{{ctx.Locale.Tr "prices.unavailable"}}</span>{{end}}</td>
+							<td>{{with .Extended}}{{.}}{{else}}<span class="tw-text-text-light">{{ctx.Locale.Tr "prices.unavailable"}}</span>{{end}}</td>
+						</tr>
+					{{else}}
+						<tr>
+							<td colspan="3" class="tw-text-text-light">
+								{{if .Keyword}}{{ctx.Locale.Tr "no_results_found"}}{{else}}{{ctx.Locale.Tr "prices.none"}}{{end}}
+							</td>
+						</tr>
+					{{end}}
+				</tbody>
+			</table>
+		</div>
+		{{template "base/paginate" .}}
+	</section>
+{{end}}

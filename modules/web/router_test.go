@@ -301,6 +301,41 @@ func TestRouteNormalizePath(t *testing.T) {
 	testPath("/v2/%2f", paths{EscapedPath: "/v2/%2f", RawPath: "/v2/%2f", Path: "/v2//"})
 }
 
+func TestBeforeHandler(t *testing.T) {
+	rec := &testRecorder{}
+	r := NewRouter()
+	r.AfterRouting(rec.handle("router"))
+	r.BeforeHandler(rec.stop("before-handler"))
+	r.Group("/owner", func() {
+		r.Group("/repo", func() {
+			r.Get("", rec.stop("permission"), rec.handle("handler"))
+			r.PathGroup("/*", func(g *RouterPathGroup) {
+				g.MatchPath("GET", "/<index>", rec.stop("permission"), rec.handle("handler"))
+			})
+		}, rec.handle("repo"))
+	}, rec.handle("owner"))
+	for path, params := range map[string]map[string]string{
+		"GET /owner/repo":    nil,
+		"GET /owner/repo/42": {"*": "42", "index": "42"},
+	} {
+		rec.test(t, r, path, testResult{
+			method:       "GET",
+			pathParams:   params,
+			handlerMarks: []string{"router", "owner", "repo", "permission", "before-handler", "handler"},
+		})
+		rec.test(t, r, path+"?stop=permission", testResult{
+			method:       "GET",
+			pathParams:   params,
+			handlerMarks: []string{"router", "owner", "repo", "permission"},
+		})
+		rec.test(t, r, path+"?stop=before-handler", testResult{
+			method:       "GET",
+			pathParams:   params,
+			handlerMarks: []string{"router", "owner", "repo", "permission", "before-handler"},
+		})
+	}
+}
+
 func TestPreMiddlewareProvider(t *testing.T) {
 	resRecorder := &testRecorder{}
 	h := resRecorder.handle

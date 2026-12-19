@@ -1,0 +1,74 @@
+<h4 class="ui top attached header">{{ctx.Locale.Tr "usage.tab.health"}}</h4>
+<div class="ui attached table segment">
+	<table class="ui very basic table unstackable">
+		<tbody>
+			<tr><th>{{ctx.Locale.Tr "usage.last_event"}}</th><td>{{if .Health.LastEventUnix}}{{DateUtils.FullTime .Health.LastEventUnix}}{{else}}—{{end}}</td></tr>
+			<tr><th>{{ctx.Locale.Tr "usage.active_reservations"}}</th><td>{{.Health.ActiveReservations}}</td></tr>
+			<tr><th>{{ctx.Locale.Tr "usage.expired_reservations"}}</th><td class="{{if .Health.ExpiredReservations}}tw-text-red{{end}}">{{.Health.ExpiredReservations}}</td></tr>
+			<tr><th>{{ctx.Locale.Tr "usage.pending_delivery"}}</th><td><a href="{{QueryBuild .Link "tab" "alerts"}}">{{.Health.PendingAlerts}}</a></td></tr>
+		</tbody>
+	</table>
+</div>
+<h4 class="ui top attached header flex-left-right tw-flex-wrap">
+	{{ctx.Locale.Tr "usage.coverage.title"}}
+	<a class="muted flex-text-inline" href="{{AppSubUrl}}/-/AdminTools/monitor/cron">{{ctx.Locale.Tr "admin.monitor.cron"}} {{svg "octicon-arrow-right"}}</a>
+</h4>
+<div class="ui attached segment">
+	<div class="flex-divided-list items-with-main">
+		<div class="item tw-flex-wrap">
+			<div class="item-main">
+				<div class="item-title tw-flex-wrap">{{ctx.Locale.Tr "usage.coverage.inventory"}}</div>
+			</div>
+			<div class="item-trailing">{{CountFmt .InventoryTotals.Inventoried}} / {{CountFmt .InventoryTotals.Accounts}}</div>
+		</div>
+		{{with .ExecutionHistory}}
+			<div class="item tw-flex-wrap">
+				<div class="item-main">
+					<div class="item-title tw-flex-wrap">
+						{{ctx.Locale.Tr "usage.coverage.history"}}
+						<span class="ui basic label">{{ctx.Locale.Tr (Iif (gt .FinishedUnix 0) "usage.coverage.success" "usage.coverage.started")}}</span>
+					</div>
+					<div class="item-body">{{ctx.Locale.Tr "usage.coverage.history_results" .Imported .Skipped}}</div>
+					<div class="item-body">{{ctx.Locale.Tr "usage.coverage.history_help"}}</div>
+				</div>
+			</div>
+		{{end}}
+		{{range .MeteringTasks}}
+			<div class="item tw-flex-wrap">
+				<div class="item-main">
+					<div class="item-title tw-flex-wrap">{{ctx.Locale.Tr (printf "admin.dashboard.%s" .Name)}}</div>
+					<div class="item-body">
+						{{if gt .Prev.Year 1}}{{ctx.Locale.Tr "admin.monitor.previous"}} {{DateUtils.FullTime .Prev}} · {{end}}
+						{{if gt .Next.Year 1}}{{ctx.Locale.Tr "admin.monitor.next"}} {{DateUtils.FullTime .Next}}{{else}}{{ctx.Locale.Tr "usage.coverage.inactive"}}{{end}}
+					</div>
+				</div>
+				<div class="item-trailing">
+					{{if eq .Status "finished"}}
+						<span class="flex-text-inline">{{svg "octicon-check-circle" 16 "tw-text-green"}} {{ctx.Locale.Tr "usage.coverage.success"}}</span>
+					{{else if .Status}}
+						<a class="flex-text-inline" href="{{AppSubUrl}}/-/AdminTools/monitor/cron">{{svg "octicon-alert" 16 "tw-text-orange"}} {{ctx.Locale.Tr "usage.coverage.error"}}</a>
+					{{end}}
+				</div>
+			</div>
+		{{end}}
+	</div>
+</div>
+<h4 class="ui top attached header">{{ctx.Locale.Tr "usage.traffic"}}</h4>
+<div class="ui attached segment">
+	<p>{{ctx.Locale.Tr "usage.traffic_help"}}</p>
+	{{if .Health.ExternalTraffic}}
+		<div class="ui warning message">{{ctx.Locale.Tr "usage.external_traffic"}}</div>
+	{{end}}
+</div>
+<div class="ui attached table segment">
+	<table class="ui very basic table unstackable">
+		<tbody>
+			<tr><th>{{ctx.Locale.Tr "usage.traffic_last"}}</th><td>{{if .Health.LastTrafficRecordUnix}}{{DateUtils.FullTime .Health.LastTrafficRecordUnix}}{{else}}{{ctx.Locale.Tr "usage.unknown"}}{{end}}</td></tr>
+			<tr><th>{{ctx.Locale.Tr "usage.traffic_import"}}</th><td>{{if .Health.LastTrafficImportUnix}}{{DateUtils.FullTime .Health.LastTrafficImportUnix}}{{else}}{{ctx.Locale.Tr "usage.unknown"}}{{end}}</td></tr>
+			<tr><th>{{ctx.Locale.Tr "usage.traffic_failures"}}</th><td class="{{if .Health.TrafficFailures}}tw-text-red{{end}}">{{.Health.TrafficFailures}}</td></tr>
+		</tbody>
+	</table>
+</div>
+<div class="ui bottom attached segment">
+	<a href="{{QueryBuild .Link "tab" "accounts"}}">{{ctx.Locale.Tr "usage.select_account"}}</a>
+</div>

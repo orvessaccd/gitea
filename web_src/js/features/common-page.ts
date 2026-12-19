@@ -1,6 +1,7 @@
 import {GET, POST} from '../modules/fetch.ts';
 import {showGlobalErrorMessage} from '../modules/errors.ts';
 import {fomanticQuery} from '../modules/fomantic/base.ts';
+import {fomanticMobileScreen} from '../modules/fomantic.ts';
 import {initTabSwitcher} from '../modules/fomantic/tab.ts';
 import {addDelegatedEventListener, queryElems} from '../utils/dom.ts';
 import {registerGlobalInitFunc, registerGlobalSelectorFunc} from '../modules/observer.ts';
@@ -21,6 +22,7 @@ function initHeadNavbarContentToggle() {
     const isExpanded = btn.classList.contains('active');
     navbar.classList.toggle('navbar-menu-open', !isExpanded);
     btn.classList.toggle('active', !isExpanded);
+    btn.setAttribute('aria-expanded', String(!isExpanded));
   });
 }
 
@@ -101,6 +103,16 @@ export function initGlobalDropdown() {
 }
 
 export function initGlobalComponent() {
+  registerGlobalInitFunc('initCompactSettingsNav', (el: HTMLDetailsElement) => {
+    const current = el.querySelector('a.item.active');
+    if (current) {
+      current.setAttribute('aria-current', 'page');
+      el.querySelector('.settings-nav-current')!.textContent = current.textContent.trim();
+    }
+    const reset = () => {el.open = !fomanticMobileScreen.matches};
+    reset();
+    fomanticMobileScreen.addEventListener('change', reset);
+  });
   registerGlobalInitFunc('initTabSwitcher', initTabSwitcher);
   registerGlobalInitFunc('initAvatarUploader', initAvatarUploader);
   registerGlobalInitFunc('initSearchRepoBox', initCompSearchRepoBox);

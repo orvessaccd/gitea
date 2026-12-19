@@ -32,6 +32,8 @@ type HookOptions struct {
 	GitObjectDirectory              string
 	GitAlternativeObjectDirectories string
 	GitQuarantinePath               string
+	QuarantineSize                  int64
+	QuotaPushID                     string
 	GitPushOptions                  GitPushOptions
 
 	PullRequestID int64

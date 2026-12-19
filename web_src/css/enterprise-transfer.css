@@ -1,0 +1,51 @@
+.enterprise-transfer-flow,
+.enterprise-transfer-impact {
+  display: grid;
+  gap: 1rem;
+  margin: 1rem 0;
+  overflow-wrap: anywhere;
+}
+
+.enterprise-transfer-flow {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+}
+
+.enterprise-transfer-flow:last-child {
+  margin-bottom: 0;
+}
+
+.enterprise-transfer-flow > div,
+.enterprise-transfer-impact > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-inline);
+  min-width: 0;
+}
+
+.enterprise-transfer-impact {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding-block: 1rem;
+  border-block: 1px solid var(--color-secondary);
+}
+
+.enterprise-transfer-impact dt {
+  color: var(--color-text-light-2);
+}
+
+.enterprise-transfer-impact dd {
+  margin: 0;
+  font-size: 1.15em;
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 767.98px) {
+  .enterprise-transfer-impact {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .enterprise-transfer-flow {
+    gap: var(--gap-block);
+  }
+}

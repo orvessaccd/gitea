@@ -333,7 +333,7 @@ func prepareScopedWorkflows(ctx *context.Context, curWorkflowID string, curWorkf
 	scopedNames := make(container.Set[string])
 
 	repo := ctx.Repo.Repository
-	sources, err := actions_model.GetEffectiveScopedWorkflowSources(ctx, repo.OwnerID)
+	sources, err := actions_model.ScopedWorkflowSourcesForRepo(ctx, repo)
 	if err != nil {
 		ctx.ServerErrorAuto(err)
 		return scopedNames
@@ -404,7 +404,7 @@ func prepareScopedWorkflows(ctx *context.Context, curWorkflowID string, curWorkf
 
 // loadScopedWorkflowModel reads and parses a scoped workflow's content from its source repo's default branch.
 func loadScopedWorkflowModel(ctx *context.Context, repo *repo_model.Repository, sourceRepoID int64, workflowID string) *act_model.Workflow {
-	effective, err := actions_model.IsScopedWorkflowSourceEffective(ctx, repo.OwnerID, sourceRepoID)
+	effective, err := actions_model.EffectiveWorkflowSourceForRepo(ctx, repo, sourceRepoID)
 	if err != nil {
 		log.Error("scoped dispatch: IsScopedWorkflowSourceEffective: %v", err)
 		return nil

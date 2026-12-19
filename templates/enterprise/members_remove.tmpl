@@ -1,0 +1,67 @@
+{{template "enterprise/layout_head" .}}
+{{$back := printf "%s/%s" .Enterprise.Link .PeopleSource}}
+<a class="flex-text-inline" href="{{$back}}">{{svg "octicon-arrow-left"}} {{ctx.Locale.Tr "enterprise.people.back_members"}}</a>
+<h4 class="ui top attached header">{{ctx.Locale.Tr "enterprise.members.review_access"}}</h4>
+<div class="ui attached segment">
+	<div class="flex-text-block tw-break-anywhere">
+		{{ctx.AvatarUtils.Avatar .Impact.User 32}}
+		{{template "shared/user/name" .Impact.User}}
+	</div>
+	<div class="ui warning message">
+		<p>{{ctx.Locale.Tr "enterprise.members.removal" .Enterprise.Name .Impact.TeamCount .Impact.TeamGrants}}</p>
+		{{if .Impact.Teams}}
+			<div class="flex-text-block tw-flex-wrap">
+				{{svg "octicon-people" 14}}
+				{{range .Impact.Teams}}
+					<a href="{{$.Enterprise.Link}}/teams/{{.ID}}?from={{$.PeopleSource}}" class="tw-break-anywhere">{{.Name}}</a>
+				{{end}}
+			</div>
+		{{else if .Impact.TeamCount}}
+			<a class="flex-text-inline" href="{{QueryBuild (printf "%s/teams" .Enterprise.Link) "member" .Impact.User.ID "from" .PeopleSource "preview" .Page.Paginator.Current}}">
+				{{svg "octicon-people" 14}} {{ctx.Locale.Tr "enterprise.people.all_teams" .Impact.TeamCount}}
+			</a>
+		{{end}}
+	</div>
+	<p>{{ctx.Locale.Tr "enterprise.members.retained" .Impact.OrganizationMemberships .Impact.DirectGrants}}</p>
+</div>
+{{if .Impact.Access}}
+	<div class="ui attached segment">
+		<div class="flex-divided-list items-with-main">
+			{{range .Impact.Access}}
+				<div class="item tw-items-center">
+					<div class="item-leading">{{ctx.AvatarUtils.Avatar .Repository.Owner 28}}</div>
+					<div class="item-main">
+						<div class="item-header tw-items-center">
+							<div class="item-title">{{template "enterprise/members_repository" .Repository}}</div>
+							{{if .Team}}
+								<span class="ui basic red label">{{ctx.Locale.Tr "enterprise.members.lost"}}</span>
+							{{else}}
+								<span class="ui basic label">{{ctx.Locale.Tr "enterprise.members.kept"}}</span>
+							{{end}}
+						</div>
+						<div class="item-body">
+							{{if .Team}}
+								<a class="muted flex-text-inline tw-break-anywhere" href="{{$.Enterprise.Link}}/teams/{{.Team.ID}}?from={{$.PeopleSource}}">{{svg "octicon-people" 14}} {{.Team.Name}}</a>
+							{{else if .External}}
+								{{ctx.Locale.Tr "enterprise.members.external"}}
+							{{else}}
+								{{ctx.Locale.Tr "enterprise.members.direct"}}
+							{{end}}
+							<span class="flex-text-inline">{{svg "octicon-shield-lock" 14}} {{ctx.Locale.Tr (printf "repo.settings.collaboration.%s" .Mode.ToString)}}</span>
+							{{if .ExpiresUnix}}<span>{{ctx.Locale.Tr "enterprise.members.expires" (DateUtils.TimeSince .ExpiresUnix)}}</span>{{end}}
+						</div>
+					</div>
+				</div>
+			{{end}}
+		</div>
+		{{template "base/paginate" .}}
+	</div>
+{{end}}
+<div class="ui bottom attached segment">
+	<form class="ui form form-fetch-action flex-text-block tw-flex-wrap" method="post" action="{{.Link}}">
+		<input type="hidden" name="from" value="{{.PeopleSource}}">
+		<button type="submit" class="ui red button">{{if eq .SignedUser.ID .Impact.User.ID}}{{ctx.Locale.Tr "enterprise.people.leave_enterprise"}}{{else}}{{ctx.Locale.Tr "enterprise.people.remove_enterprise"}}{{end}}</button>
+		<a href="{{$back}}" class="ui basic button">{{ctx.Locale.Tr "cancel"}}</a>
+	</form>
+</div>
+{{template "enterprise/layout_footer" .}}

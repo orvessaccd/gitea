@@ -1,0 +1,6 @@
+{{if .CloudActionsDisabled}}
+	<div class="ui warning message">{{ctx.Locale.Tr "cloud_runner.actions_disabled"}}</div>
+{{end}}
+{{if .CloudURLInvalid}}
+	<div class="ui info message">{{ctx.Locale.Tr "cloud_runner.endpoint"}}</div>
+{{end}}

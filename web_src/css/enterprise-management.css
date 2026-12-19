@@ -1,0 +1,86 @@
+.enterprise-actions .enterprise-share-toolbar {
+  flex: 1 1 20rem;
+  max-width: 34rem;
+}
+
+.enterprise-actions .enterprise-authorizations .ui.label,
+.enterprise-actions .enterprise-runner .ui.label,
+.enterprise-queue .ui.table .ui.label {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.enterprise-action-form .ui.labeled.input > .label {
+  max-width: 50%;
+}
+
+.enterprise-queue .ui.filter.menu {
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.enterprise-queue .ui.filter.menu > .dropdown.item {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.enterprise-queue .ui.filter.menu > .dropdown.item > .text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.enterprise-queue .ui.table td {
+  overflow-wrap: anywhere;
+}
+
+.enterprise-audit .enterprise-audit-fields,
+.enterprise-security .enterprise-security-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 1rem;
+}
+
+.enterprise-audit .ui.form .enterprise-audit-fields .field,
+.enterprise-security .ui.form .enterprise-security-fields .field {
+  min-width: 0;
+  margin: 0;
+}
+
+.enterprise-audit .ui.form .field > .selection.dropdown,
+.enterprise-security .ui.form .field > .selection.dropdown {
+  min-width: 0;
+}
+
+.enterprise-security .enterprise-policy-nav {
+  gap: .5rem 1rem;
+}
+
+.enterprise-security .ui.header[id] {
+  scroll-margin-top: 1rem;
+}
+
+.enterprise-security .ui.segment.enterprise-policy-save {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin-bottom: 1rem;
+}
+
+.enterprise-security .enterprise-policy-form :is(input, textarea, select, button) {
+  scroll-margin-bottom: 5rem;
+}
+
+@media (max-width: 767.98px) {
+  .enterprise-queue table.ui.table {
+    min-width: 46rem;
+  }
+
+  .enterprise-actions .enterprise-share-controls .ui.button {
+    flex: 1 1 auto;
+  }
+
+  .enterprise-security .enterprise-policy-save .ui.button {
+    width: 100%;
+  }
+}

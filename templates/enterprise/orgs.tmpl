@@ -1,0 +1,62 @@
+{{template "enterprise/layout_head" .}}
+<h4 class="ui top attached header flex-left-right tw-flex-wrap tw-gap-2">
+	<span class="flex-text-block tw-break-anywhere">{{ctx.Locale.Tr "enterprise.portal.org_directory" .Enterprise.Name}} <span class="ui small label">{{CountFmt .Total}}</span></span>
+	{{if .CanManageEnterprise}}
+		<div class="flex-text-block tw-flex-wrap">
+			<a class="ui basic tiny button" href="{{.Enterprise.Link}}/manage/transfers?target={{.Enterprise.Slug}}">{{svg "octicon-arrow-switch"}} {{ctx.Locale.Tr "enterprise.transfer.title"}}</a>
+			{{if and (not .Enterprise.Suspended) .SignedUser.CanCreateOrganization}}
+				<a class="ui primary tiny button" href="{{.Enterprise.Link}}/manage/orgs/new">{{svg "octicon-plus"}} {{ctx.Locale.Tr "new_org"}}</a>
+			{{end}}
+		</div>
+	{{end}}
+</h4>
+{{if or .Organizations .Keyword .Visibility}}
+	<div class="ui attached segment">
+		<form class="ui form ignore-dirty flex-text-block tw-flex-wrap" role="search">
+			<div class="tw-flex-1 tw-min-w-0">
+				{{template "shared/search/combo" dict "Value" .Keyword "Placeholder" (ctx.Locale.Tr "search.org_kind")}}
+			</div>
+			{{if .Visibility}}<input type="hidden" name="visibility" value="{{.Visibility}}">{{end}}
+			<div class="ui dropdown type jump">
+				<span class="text">
+					{{if eq .Visibility "public"}}
+						{{ctx.Locale.Tr "org.settings.visibility.public"}}
+					{{else if .Visibility}}
+						{{ctx.Locale.Tr (printf "org.settings.visibility.%s_shortname" .Visibility)}}
+					{{else}}
+						{{ctx.Locale.Tr "org.settings.visibility"}}
+					{{end}}
+				</span>
+				{{svg "octicon-triangle-down" 14 "dropdown icon"}}
+				<div class="left menu">
+					<a class="{{if not .Visibility}}active {{end}}item" href="?q={{.Keyword}}">{{ctx.Locale.Tr "all"}}</a>
+					<a class="{{if eq .Visibility "private"}}active {{end}}item" href="?q={{.Keyword}}&visibility=private">{{ctx.Locale.Tr "org.settings.visibility.private_shortname"}}</a>
+					<a class="{{if eq .Visibility "internal"}}active {{end}}item" href="?q={{.Keyword}}&visibility=internal">{{ctx.Locale.Tr "org.settings.visibility.internal_shortname"}}</a>
+					<a class="{{if eq .Visibility "limited"}}active {{end}}item" href="?q={{.Keyword}}&visibility=limited">{{ctx.Locale.Tr "org.settings.visibility.limited_shortname"}}</a>
+					<a class="{{if eq .Visibility "public"}}active {{end}}item" href="?q={{.Keyword}}&visibility=public">{{ctx.Locale.Tr "org.settings.visibility.public"}}</a>
+				</div>
+			</div>
+		</form>
+	</div>
+{{end}}
+<div class="ui attached segment">
+	{{if .Organizations}}
+		{{template "enterprise/org_list" dict "Organizations" .Organizations "Enterprise" .Enterprise "AllowTransfer" .CanManageEnterprise}}
+	{{else if or .Keyword .Visibility}}
+		<div class="empty-placeholder">
+			{{svg "octicon-search" 40}}
+			<h3>{{ctx.Locale.Tr "search.no_results"}}</h3>
+			<a href="{{.Enterprise.Link}}/orgs">{{ctx.Locale.Tr "filter.clear"}}</a>
+		</div>
+	{{else}}
+		<div class="empty-placeholder">
+			{{svg "octicon-organization" 40}}
+			<h3>{{ctx.Locale.Tr "enterprise.portal.no_orgs"}}</h3>
+			{{if and .CanManageEnterprise (not .Enterprise.Suspended)}}
+				<a href="{{.Enterprise.Link}}/manage/transfers?target={{.Enterprise.Slug}}">{{ctx.Locale.Tr "enterprise.transfer.bring"}}</a>
+			{{end}}
+		</div>
+	{{end}}
+</div>
+{{template "base/paginate" .}}
+{{template "enterprise/layout_footer" .}}

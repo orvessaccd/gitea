@@ -61,6 +61,7 @@ func (s *Session) Verify(req *http.Request, w http.ResponseWriter, store DataSto
 }
 
 func ClearSessionKeysForSignIn(sess SessionStore) {
+	_ = sess.Delete(session.KeyPendingSignInSourceID)
 	_ = sess.Delete("twofaUid")
 	_ = sess.Delete("twofaRemember")
 	_ = sess.Delete("webauthnAssertion")

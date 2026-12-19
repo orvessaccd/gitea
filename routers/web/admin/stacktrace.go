@@ -49,5 +49,5 @@ func Stacktrace(ctx *context.Context) {
 func StacktraceCancel(ctx *context.Context) {
 	pid := ctx.PathParam("pid")
 	process.GetManager().Cancel(process.IDType(pid))
-	ctx.JSONRedirect(setting.AppSubURL + "/-/admin/monitor/stacktrace")
+	ctx.JSONRedirect(setting.AppSubURL + "/-/AdminTools/monitor/stacktrace")
 }

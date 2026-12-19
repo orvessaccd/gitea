@@ -1,3 +1,32 @@
+.settings-nav > .ui.vertical.menu {
+  margin-top: 0;
+}
+
+.settings-nav > summary.ui.segment {
+  margin: 0;
+  padding: 0.8rem 1rem;
+  user-select: none;
+}
+
+.settings-nav > summary::-webkit-details-marker {
+  display: none;
+}
+
+.settings-nav-current {
+  color: var(--color-text-light);
+  margin-inline-start: auto;
+}
+
+.settings-nav[open] > summary .octicon-chevron-down {
+  transform: rotate(180deg);
+}
+
+@media (max-width: 767.98px) {
+  .settings-nav > .ui.vertical.menu {
+    margin-top: var(--gap-block);
+  }
+}
+
 .ui.vertical.menu > details.item {
   user-select: none;
   padding: 0;

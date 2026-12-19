@@ -41,7 +41,7 @@ func NewLocaleStore() LocaleStore {
 }
 
 // AddLocaleByJSON adds locale by JSON into the store
-func (store *localeStore) AddLocaleByJSON(langName, langDesc string, source, moreSource []byte) error {
+func (store *localeStore) AddLocaleByJSON(langName, langDesc string, sources ...[]byte) error {
 	if _, ok := store.localeMap[langName]; ok {
 		return errors.New("lang has already been added")
 	}
@@ -90,11 +90,10 @@ func (store *localeStore) AddLocaleByJSON(langName, langDesc string, source, mor
 		return nil
 	}
 
-	if err := addFunc(source); err != nil {
-		return fmt.Errorf("unable to load json: %w", err)
-	}
-	if err := addFunc(moreSource); err != nil {
-		return fmt.Errorf("unable to load json: %w", err)
+	for _, source := range sources {
+		if err := addFunc(source); err != nil {
+			return fmt.Errorf("unable to load json: %w", err)
+		}
 	}
 	return nil
 }

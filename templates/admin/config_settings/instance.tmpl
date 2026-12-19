@@ -1,6 +1,6 @@
 <h4 class="ui top attached header">{{ctx.Locale.Tr "admin.config.instance_maintenance"}}</h4>
 <div class="ui attached segment">
-	<form class="ui form ignore-dirty system-config-form" method="post" action="{{AppSubUrl}}/-/admin/config">
+	<form class="ui form ignore-dirty system-config-form" method="post" action="{{AppSubUrl}}/-/AdminTools/config">
 		{{$cfgOpt := $.SystemConfig.Instance.MaintenanceMode}}
 		{{$cfgKey := $cfgOpt.DynKey}}
 		{{$maintenanceMode := $cfgOpt.Value ctx}}

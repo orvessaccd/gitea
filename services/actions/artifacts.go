@@ -32,7 +32,7 @@ func GetArtifactV4ServeDirectURL(art *actions_model.ActionArtifact, method strin
 }
 
 func DownloadArtifactV4ServeDirect(ctx *context.Base, art *actions_model.ActionArtifact) bool {
-	if !setting.Actions.ArtifactStorage.ServeDirect() {
+	if !setting.Actions.ArtifactStorage.ServeDirect() || !context.AllowDirectTraffic(ctx) {
 		return false
 	}
 	u, err := GetArtifactV4ServeDirectURL(art, ctx.Req.Method)

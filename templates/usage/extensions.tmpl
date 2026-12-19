@@ -1,0 +1,92 @@
+{{$rt := .Runtime}}
+{{$base := QueryBuild .Scope.URL "tab" "runtime" "page_size" .PageSize}}
+<div class="ui segment">
+	<h4 class="ui header flex-text-block tw-flex-wrap tw-mb-2">
+		{{svg "octicon-stopwatch"}}
+		{{if .Scope.Global}}
+			{{ctx.Locale.Tr "usage.runtime.title"}}
+		{{else}}
+			<span class="tw-break-anywhere">{{$rt.Account}}</span>
+			<span>{{ctx.Locale.Tr "usage.runtime.current" $rt.Current}}</span>
+			{{if $rt.Inherited}}
+				<span class="ui small basic green label">{{ctx.Locale.Tr "usage.runtime.inherited"}}</span>
+			{{else if $rt.Extended}}
+				<span class="ui small basic green label">{{ctx.Locale.Tr "usage.status.approved"}}</span>
+			{{else if $rt.Pending}}
+				<a class="ui small basic orange label" href="{{QueryBuild $base "view" "history" "status" "pending"}}">{{ctx.Locale.Tr "usage.status.pending"}}</a>
+			{{end}}
+		{{end}}
+	</h4>
+	{{if $rt.Limited}}
+		<p>{{ctx.Locale.Tr "usage.runtime.limited" $rt.Ceiling}}</p>
+	{{else}}
+		<p>{{ctx.Locale.Tr "usage.runtime.limits" $rt.Default $rt.Ceiling}}</p>
+	{{end}}
+	{{if $rt.Suspended}}<p class="tw-text-red">{{ctx.Locale.Tr "usage.runtime.suspended"}}</p>{{end}}
+	<p class="tw-text-text-light">{{ctx.Locale.Tr "usage.runtime.scope"}}</p>
+	<details class="usage-fold"{{if and (eq $rt.View "jobs") (not $rt.Extended) (not $rt.Limited)}} open{{end}}>
+		<summary>{{ctx.Locale.Tr "usage.runtime.conditions"}}</summary>
+		<p class="tw-mt-2">{{ctx.Locale.Tr "usage.runtime.conditions_body" $rt.Required}}</p>
+		<p>{{ctx.Locale.Tr "usage.runtime.counting"}}</p>
+	</details>
+</div>
+<div class="flex-left-right tw-flex-wrap tw-gap-2 tw-mb-3">
+	<div class="ui compact small menu tw-m-0">
+		{{if .Scope.Global}}
+			<a class="item {{if eq $rt.View "pending"}}active{{end}}" href="{{QueryBuild $base "view" "pending"}}">{{ctx.Locale.Tr "usage.runtime.view_pending"}}</a>
+			<a class="item {{if eq $rt.View "approved"}}active{{end}}" href="{{QueryBuild $base "view" "approved"}}">{{ctx.Locale.Tr "usage.runtime.view_approved"}}</a>
+		{{else}}
+			<a class="item {{if eq $rt.View "jobs"}}active{{end}}" href="{{QueryBuild $base "view" "jobs"}}">{{ctx.Locale.Tr "usage.runtime.view_jobs"}}</a>
+		{{end}}
+		<a class="item {{if eq $rt.View "history"}}active{{end}}" href="{{QueryBuild $base "view" "history"}}">{{ctx.Locale.Tr (Iif .Scope.Global "usage.runtime.audit" "usage.runtime.view_history")}}</a>
+	</div>
+	{{if eq $rt.View "history"}}
+		<div class="ui dropdown jump">
+			<span class="text">{{ctx.Locale.Tr (Iif $rt.Status (print "usage.status." $rt.Status) "usage.all_statuses")}}</span>
+			{{svg "octicon-triangle-down" 14 "dropdown icon"}}
+			<div class="menu">
+				<a class="item {{if not $rt.Status}}active{{end}}" href="{{QueryBuild $base "view" "history"}}">{{ctx.Locale.Tr "usage.all_statuses"}}</a>
+				{{range $rt.Statuses}}
+					<a class="item {{if eq . $rt.Status}}active{{end}}" href="{{QueryBuild $base "view" "history" "status" .}}">{{ctx.Locale.Tr (print "usage.status." .)}}</a>
+				{{end}}
+			</div>
+		</div>
+	{{end}}
+</div>
+<h4 class="ui top attached header flex-left-right tw-flex-wrap tw-gap-2">
+	<span>{{ctx.Locale.Tr (print "usage.runtime.view_" $rt.View)}} ({{ctx.Locale.Tr "admin.total" .Total}})</span>
+	{{template "usage/page_info" .}}
+</h4>
+{{$hasActions := false}}
+<div class="ui attached segment">
+	<div class="flex-divided-list items-with-main">
+		{{range $rt.Rows}}
+			{{if or .MayRequest .MayWithdraw .MayApprove .MayReject .MayRevoke}}{{$hasActions = true}}{{end}}
+			{{template "usage/extensions_row" dict "Row" . "Info" $rt "Global" $.Scope.Global}}
+		{{else}}
+			<div class="item muted">{{ctx.Locale.Tr (print "usage.runtime.empty_" $rt.View)}}</div>
+		{{end}}
+	</div>
+</div>
+{{if $hasActions}}
+	<template id="runtime-action">
+		<dialog class="modal-dialog tw-w-[35rem]">
+			<div class="header">
+				<span class="runtime-title"></span>
+				<button type="button" class="close-modal"></button>
+			</div>
+			<form class="ui form form-fetch-action" action="{{.Scope.URL}}" method="post">
+				{{template "usage/post_inputs" .}}
+				<input type="hidden" name="operation">
+				<input type="hidden" name="id">
+				<div class="content">
+					<strong class="runtime-account tw-break-anywhere"></strong>
+					<p class="runtime-source tw-break-anywhere tw-text-text-light"></p>
+					<p class="runtime-effect"></p>
+					{{template "usage/reason"}}
+				</div>
+				{{template "base/modal_actions_confirm" dict "ModalButtonTypes" "confirm"}}
+			</form>
+		</dialog>
+	</template>
+{{end}}

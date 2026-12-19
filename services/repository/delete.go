@@ -13,6 +13,7 @@ import (
 	admin_model "gitea.dev/models/admin"
 	audit_model "gitea.dev/models/audit"
 	"gitea.dev/models/db"
+	enterprise_model "gitea.dev/models/enterprise"
 	git_model "gitea.dev/models/git"
 	issues_model "gitea.dev/models/issues"
 	"gitea.dev/models/organization"
@@ -20,6 +21,7 @@ import (
 	access_model "gitea.dev/models/perm/access"
 	project_model "gitea.dev/models/project"
 	pull_model "gitea.dev/models/pull"
+	"gitea.dev/models/quota"
 	repo_model "gitea.dev/models/repo"
 	secret_model "gitea.dev/models/secret"
 	system_model "gitea.dev/models/system"
@@ -74,6 +76,13 @@ func DeleteRepositoryDirectly(ctx context.Context, repoID int64, ignoreOrgTeams 
 			OwnerName: "",
 			Name:      "",
 		}
+	}
+
+	if err := quota.LockInventory(ctx, repo.OwnerID); err != nil {
+		return err
+	}
+	if err := actions_model.MoveExecutionQuota(ctx, repoID, 0); err != nil {
+		return err
 	}
 
 	// Query the action tasks of this repo, they will be needed after they have been deleted to remove the logs
@@ -155,10 +164,14 @@ func DeleteRepositoryDirectly(ctx context.Context, repoID int64, ignoreOrgTeams 
 		return fmt.Errorf("cleanupEphemeralRunners: %w", err)
 	}
 
+	if err := enterprise_model.RemoveRepositoryActions(ctx, repoID); err != nil {
+		return fmt.Errorf("remove enterprise Actions shares: %w", err)
+	}
 	if err := db.DeleteBeans(ctx,
 		&access_model.Access{RepoID: repo.ID},
 		&activities_model.Action{RepoID: repo.ID},
 		&repo_model.Collaboration{RepoID: repoID},
+		&enterprise_model.Grant{RepoID: repoID},
 		&issues_model.Comment{RefRepoID: repoID},
 		&git_model.CommitStatus{RepoID: repoID},
 		&git_model.CommitStatusIndex{RepoID: repoID},
@@ -296,6 +309,9 @@ func DeleteRepositoryDirectly(ctx context.Context, repoID int64, ignoreOrgTeams 
 
 	// unlink packages linked to this repository
 	if err = packages_model.UnlinkRepositoryFromAllPackages(ctx, repoID); err != nil {
+		return err
+	}
+	if err := refreshRepositoryInventory(ctx, repo.OwnerID, repo.ID, 0, false); err != nil {
 		return err
 	}
 

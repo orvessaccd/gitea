@@ -15,7 +15,7 @@
 			<span class="tw-text-center">
 				{{.ContextUser.Name}}{{template "shared/user/user_type_label" .ContextUser}}
 				{{if .IsAdmin}}
-					<a href="{{AppSubUrl}}/-/admin/users/{{.ContextUser.ID}}" data-tooltip-content="{{ctx.Locale.Tr "admin.users.details"}}">{{svg "octicon-gear" 18}}</a>
+					<a href="{{AppSubUrl}}/-/AdminTools/users/{{.ContextUser.ID}}" data-tooltip-content="{{ctx.Locale.Tr "admin.users.details"}}">{{svg "octicon-gear" 18}}</a>
 				{{end}}
 			</span>
 			{{if .ContextUser.FullName}}
@@ -80,7 +80,7 @@
 			<div class="item flex-relaxed-list">
 				<div class="flex-text-block tw-flex-wrap">
 				{{range .Orgs}}
-					{{if (or .Visibility.IsPublic (and ($.SignedUser) (or .Visibility.IsLimited (and (.HasMemberWithUserID ctx $.SignedUserID) .Visibility.IsPrivate) ($.IsAdmin))))}}
+					{{if (or .Visibility.IsPublic (and ($.SignedUser) (or .Visibility.IsLimited .Visibility.IsInternal (and (.HasMemberWithUserID ctx $.SignedUserID) .Visibility.IsPrivate) ($.IsAdmin))))}}
 						<a href="{{.HomeLink}}" data-tooltip-content="{{.Name}}">{{ctx.AvatarUtils.Avatar .}}</a>
 					{{end}}
 				{{end}}

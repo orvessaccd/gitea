@@ -15,13 +15,24 @@ const (
 
 	// VisibleTypePrivate Visible only for self or admin user
 	VisibleTypePrivate
+
+	// VisibleTypeInternal is reserved for organizations belonging to an enterprise.
+	VisibleTypeInternal
 )
 
-// VisibilityModes is a map of Visibility types
+// VisibilityModes are valid also for users, teams and site defaults.
 var VisibilityModes = map[VisibilityString]VisibleType{
 	VisibilityStringPublic:  VisibleTypePublic,
 	VisibilityStringLimited: VisibleTypeLimited,
 	VisibilityStringPrivate: VisibleTypePrivate,
+}
+
+func OrgVisibilityMode(name VisibilityString) (VisibleType, bool) {
+	if name == VisibilityStringInternal {
+		return VisibleTypeInternal, true
+	}
+	mode, ok := VisibilityModes[name]
+	return mode, ok
 }
 
 // IsPublic returns true if VisibleType is public
@@ -39,8 +50,15 @@ func (vt VisibleType) IsPrivate() bool {
 	return vt == VisibleTypePrivate
 }
 
-// VisibilityString provides the mode string of the visibility type (public, limited, private)
+func (vt VisibleType) IsInternal() bool {
+	return vt == VisibleTypeInternal
+}
+
+// String returns the visibility name used by the API.
 func (vt VisibleType) String() string {
+	if vt.IsInternal() {
+		return string(VisibilityStringInternal)
+	}
 	for k, v := range VisibilityModes {
 		if vt == v {
 			return string(k)
@@ -63,7 +81,8 @@ func VisibilityModeKeys() (keys []string) {
 type VisibilityString string
 
 const (
-	VisibilityStringPublic  VisibilityString = "public"
-	VisibilityStringLimited VisibilityString = "limited"
-	VisibilityStringPrivate VisibilityString = "private"
+	VisibilityStringPublic   VisibilityString = "public"
+	VisibilityStringLimited  VisibilityString = "limited"
+	VisibilityStringPrivate  VisibilityString = "private"
+	VisibilityStringInternal VisibilityString = "internal"
 )

@@ -9,6 +9,11 @@ const (
 	KeyImpersonatorData = "impersonatorData"
 
 	KeyUserHasTwoFactorAuth = "userHasTwoFactorAuth"
+	// Enrollment alone does not identify the source or factors used for this sign-in.
+	KeySignInSourceID        = "signInSourceID"
+	KeyPendingSignInSourceID = "pendingSignInSourceID"
+	KeySignInUnix            = "signInUnix"
+	KeySecondFactorVerified  = "secondFactorVerified"
 
 	// KeySignInMethod records how the current session was authenticated so logout
 	// can decide whether RP-initiated OIDC logout is appropriate.

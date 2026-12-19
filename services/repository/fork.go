@@ -11,6 +11,7 @@ import (
 
 	audit_model "gitea.dev/models/audit"
 	"gitea.dev/models/db"
+	enterprise_model "gitea.dev/models/enterprise"
 	git_model "gitea.dev/models/git"
 	repo_model "gitea.dev/models/repo"
 	"gitea.dev/models/unit"
@@ -18,7 +19,6 @@ import (
 	"gitea.dev/modules/git"
 	"gitea.dev/modules/log"
 	repo_module "gitea.dev/modules/repository"
-	"gitea.dev/modules/structs"
 	"gitea.dev/modules/util"
 	"gitea.dev/services/audit"
 	notify_service "gitea.dev/services/notify"
@@ -60,6 +60,11 @@ func ForkRepository(ctx context.Context, doer, owner *user_model.User, opts Fork
 	if err := opts.BaseRepo.LoadOwner(ctx); err != nil {
 		return nil, err
 	}
+	if opts.BaseRepo.IsPrivate || !opts.BaseRepo.Owner.Visibility.IsPublic() {
+		if err := enterprise_model.CheckExternalFork(ctx, opts.BaseRepo.OwnerID, owner.ID); err != nil {
+			return nil, err
+		}
+	}
 
 	if user_model.IsUserBlockedBy(ctx, doer, opts.BaseRepo.Owner.ID) {
 		return nil, user_model.ErrBlockedUser
@@ -96,7 +101,7 @@ func ForkRepository(ctx context.Context, doer, owner *user_model.User, opts Fork
 		LowerName:        strings.ToLower(opts.Name),
 		Description:      opts.Description,
 		DefaultBranch:    defaultBranch,
-		IsPrivate:        opts.BaseRepo.IsPrivate || opts.BaseRepo.Owner.Visibility == structs.VisibleTypePrivate,
+		IsPrivate:        opts.BaseRepo.IsPrivate || opts.BaseRepo.Owner.Visibility.IsPrivate() || opts.BaseRepo.Owner.Visibility.IsInternal(),
 		IsEmpty:          opts.BaseRepo.IsEmpty,
 		IsFork:           true,
 		ForkID:           opts.BaseRepo.ID,
@@ -186,10 +191,8 @@ func ForkRepository(ctx context.Context, doer, owner *user_model.User, opts Fork
 	}
 
 	// 7 - Update the repository
-	// even if below operations failed, it could be ignored. And they will be retried
 	if err = repo_module.UpdateRepoSize(ctx, repo); err != nil {
-		log.Error("Failed to update size for repository: %v", err)
-		err = nil
+		return nil, fmt.Errorf("initial fork size: %w", err)
 	}
 	if err = repo_model.CopyLanguageStat(ctx, opts.BaseRepo, repo); err != nil {
 		log.Error("Copy language stat from oldRepo failed: %v", err)

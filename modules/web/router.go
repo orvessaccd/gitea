@@ -68,7 +68,8 @@ func GetForm[T any](dataStore reqctx.RequestDataStore) T {
 type Router struct {
 	chiRouter *chi.Mux
 
-	afterRouting []any
+	afterRouting  []any
+	beforeHandler []middlewareProvider
 
 	curGroupPrefix string
 	curMiddlewares []any
@@ -94,6 +95,11 @@ func (r *Router) BeforeRouting(middlewares ...any) {
 // It can see the routed path and resolved path parameters
 func (r *Router) AfterRouting(middlewares ...any) {
 	r.afterRouting = append(r.afterRouting, middlewares...)
+}
+
+// BeforeHandler runs after the route's own middleware, immediately before its endpoint.
+func (r *Router) BeforeHandler(middlewares ...any) {
+	r.beforeHandler = wrapMiddlewareAppendNormal(r.beforeHandler, middlewares)
 }
 
 // Group mounts a sub-router along a "pattern" string.
@@ -176,6 +182,7 @@ func wrapMiddlewareAndHandler(useMiddlewares, curMiddlewares, h []any) (_ []midd
 // If any method is invalid, the lower level router will panic.
 func (r *Router) Methods(methods, pattern string, h ...any) {
 	middlewares, handlerFunc, _ := wrapMiddlewareAndHandler(r.afterRouting, r.curMiddlewares, h)
+	middlewares = append(middlewares, r.beforeHandler...)
 	fullPattern := r.getPattern(pattern)
 	if strings.Contains(methods, ",") {
 		methods := strings.SplitSeq(methods, ",")
@@ -200,6 +207,7 @@ func (r *Router) Mount(pattern string, subRouter *Router) {
 // Any delegate requests for all methods
 func (r *Router) Any(pattern string, h ...any) {
 	middlewares, handlerFunc, _ := wrapMiddlewareAndHandler(r.afterRouting, r.curMiddlewares, h)
+	middlewares = append(middlewares, r.beforeHandler...)
 	r.chiRouter.With(middlewares...).HandleFunc(r.getPattern(pattern), handlerFunc)
 }
 
@@ -315,5 +323,6 @@ func (r *Router) Combo(pattern string, h ...any) *Combo {
 func (r *Router) PathGroup(pattern string, fn func(g *RouterPathGroup), h ...any) {
 	g := &RouterPathGroup{r: r, pathParam: "*", middlewares: h} // run h only on a match, unmatched methods and paths also fall back here
 	fn(g)
-	r.Any(pattern, g.ServeHTTP)
+	middlewares, handlerFunc, _ := wrapMiddlewareAndHandler(r.afterRouting, r.curMiddlewares, []any{g.ServeHTTP})
+	r.chiRouter.With(middlewares...).HandleFunc(r.getPattern(pattern), handlerFunc)
 }

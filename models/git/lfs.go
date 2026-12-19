@@ -8,6 +8,7 @@ import (
 	"fmt"
 
 	"gitea.dev/models/db"
+	"gitea.dev/models/quota"
 	repo_model "gitea.dev/models/repo"
 	"gitea.dev/models/unit"
 	user_model "gitea.dev/models/user"
@@ -104,6 +105,9 @@ var ErrLFSObjectNotExist = db.ErrNotExist{Resource: "LFS Meta object"}
 // NewLFSMetaObject stores a given populated LFSMetaObject structure in the database
 // if it is not already present.
 func NewLFSMetaObject(ctx context.Context, repoID int64, p lfs.Pointer) (*LFSMetaObject, error) {
+	if p.Size < 0 {
+		return nil, util.ErrInvalidArgument
+	}
 	m, exist, err := db.Get[LFSMetaObject](ctx, builder.Eq{"repository_id": repoID, "oid": p.Oid})
 	if err != nil {
 		return nil, err
@@ -111,11 +115,34 @@ func NewLFSMetaObject(ctx context.Context, repoID int64, p lfs.Pointer) (*LFSMet
 		return m, nil
 	}
 
-	m = &LFSMetaObject{Pointer: p, RepositoryID: repoID}
-	if err = db.Insert(ctx, m); err != nil {
-		return nil, err
-	}
-	return m, nil
+	return db.WithTx2(ctx, func(ctx context.Context) (*LFSMetaObject, error) {
+		ownerID, err := quota.LockRepositoryInventory(ctx, repoID)
+		if err != nil {
+			return nil, err
+		}
+		if err := quota.CheckItem(ctx, ownerID, "lfs_bytes", p.Size); err != nil {
+			return nil, err
+		}
+		used, err := ownerReferencesOID(ctx, ownerID, p.Oid)
+		if err != nil {
+			return nil, err
+		}
+		if used {
+			if current, found, err := db.Get[LFSMetaObject](ctx, builder.Eq{"repository_id": repoID, "oid": p.Oid}); err != nil || found {
+				return current, err
+			}
+		}
+		m := &LFSMetaObject{Pointer: p, RepositoryID: repoID}
+		if err := db.Insert(ctx, m); err != nil {
+			return nil, err
+		}
+		if !used {
+			if err := quota.Consume(ctx, quota.Event{OwnerID: ownerID, RepoID: repoID, Resource: "lfs_bytes", Amount: p.Size, Source: "lfs:link", ObjectKind: "lfs", ObjectID: m.ID}); err != nil {
+				return nil, err
+			}
+		}
+		return m, nil
+	})
 }
 
 // GetLFSMetaObjectByOid selects a LFSMetaObject entry from database by its OID.
@@ -149,6 +176,13 @@ func RemoveLFSMetaObjectByOidFn(ctx context.Context, repoID int64, oid string, f
 	}
 
 	return db.WithTx2(ctx, func(ctx context.Context) (int64, error) {
+		ownerID, err := quota.LockRepositoryInventory(ctx, repoID)
+		if err != nil {
+			return -1, err
+		}
+		if err := unlinkLFSQuota(ctx, ownerID, repoID, oid); err != nil {
+			return -1, err
+		}
 		m := &LFSMetaObject{Pointer: lfs.Pointer{Oid: oid}, RepositoryID: repoID}
 		if _, err := db.DeleteByBean(ctx, m); err != nil {
 			return -1, err
@@ -210,12 +244,37 @@ func ExistsLFSObject(ctx context.Context, oid string) (bool, error) {
 
 // LFSAutoAssociate auto associates accessible LFSMetaObjects
 func LFSAutoAssociate(ctx context.Context, metas []*LFSMetaObject, user *user_model.User, repoID int64) error {
+	// Auto-association is submitted by a browser. Use authoritative object
+	// sizes, including for an administrator restoring unlinked objects.
+	for _, meta := range metas {
+		if !meta.Pointer.IsValid() {
+			return util.ErrInvalidArgument
+		}
+		if user.IsAdmin {
+			stat, err := lfs.NewContentStore().Stat(meta.Pointer)
+			if err != nil {
+				return err
+			}
+			if stat.Size() != meta.Size {
+				return lfs.ErrSizeMismatch
+			}
+		}
+	}
 	return db.WithTx(ctx, func(ctx context.Context) error {
+		ownerID, err := quota.LockRepositoryInventory(ctx, repoID)
+		if err != nil {
+			return err
+		}
 		oids := make([]any, len(metas))
 		oidMap := make(map[string]*LFSMetaObject, len(metas))
+		var largest int64
 		for i, meta := range metas {
 			oids[i] = meta.Oid
 			oidMap[meta.Oid] = meta
+			largest = max(largest, meta.Size)
+		}
+		if err := quota.CheckItem(ctx, ownerID, "lfs_bytes", largest); err != nil {
+			return err
 		}
 
 		if !user.IsAdmin {
@@ -224,17 +283,22 @@ func LFSAutoAssociate(ctx context.Context, metas []*LFSMetaObject, user *user_mo
 				"`lfs_meta_object`.repository_id",
 				builder.Select("`repository`.id").From("repository").Where(repo_model.AccessibleRepositoryCondition(user, unit.TypeCode)),
 			)
-			if err := db.GetEngine(ctx).Cols("oid").Where(cond).In("oid", oids...).GroupBy("oid").Find(&newMetas); err != nil {
+			if err := db.GetEngine(ctx).Select("oid, MAX(size) AS size").Where(cond).In("oid", oids...).GroupBy("oid").Find(&newMetas); err != nil {
 				return err
 			}
 			if len(newMetas) != len(oidMap) {
 				return fmt.Errorf("unable collect all LFS objects from database, expected %d, actually %d", len(oidMap), len(newMetas))
 			}
 			for i := range newMetas {
-				newMetas[i].Size = oidMap[newMetas[i].Oid].Size
+				if newMetas[i].Size != oidMap[newMetas[i].Oid].Size {
+					return lfs.ErrSizeMismatch
+				}
 				newMetas[i].RepositoryID = repoID
 			}
-			return db.Insert(ctx, newMetas)
+			if err := db.Insert(ctx, newMetas); err != nil {
+				return err
+			}
+			return quota.RefreshInventory(ctx, ownerID, user.ID, true, "lfs_bytes")
 		}
 
 		// admin can associate any LFS object to any repository, and we do not care about errors (eg: duplicated unique key),
@@ -248,7 +312,7 @@ func LFSAutoAssociate(ctx context.Context, metas []*LFSMetaObject, user *user_mo
 				log.Warn("failed to insert LFS meta object %-v for repo_id: %d into database, err=%v", p, repoID, err)
 			}
 		}
-		return nil
+		return quota.RefreshInventory(ctx, ownerID, user.ID, true, "lfs_bytes")
 	})
 }
 
@@ -259,15 +323,30 @@ func CopyLFS(ctx context.Context, newRepo, oldRepo *repo_model.Repository) error
 		return err
 	}
 
-	for _, v := range lfsObjects {
-		v.ID = 0
-		v.RepositoryID = newRepo.ID
-		if err := db.Insert(ctx, v); err != nil {
+	if len(lfsObjects) == 0 {
+		return nil
+	}
+	return db.WithTx(ctx, func(ctx context.Context) error {
+		ownerID, err := quota.LockRepositoryInventory(ctx, newRepo.ID)
+		if err != nil {
 			return err
 		}
-	}
-
-	return nil
+		var largest int64
+		for _, v := range lfsObjects {
+			largest = max(largest, v.Size)
+		}
+		if err := quota.CheckItem(ctx, ownerID, "lfs_bytes", largest); err != nil {
+			return err
+		}
+		for _, v := range lfsObjects {
+			v.ID = 0
+			v.RepositoryID = newRepo.ID
+			if err := db.Insert(ctx, v); err != nil {
+				return err
+			}
+		}
+		return quota.RefreshInventory(ctx, ownerID, 0, true, "lfs_bytes")
+	})
 }
 
 // GetRepoLFSSize return a repository's lfs files size

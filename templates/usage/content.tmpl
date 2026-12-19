@@ -1,0 +1,68 @@
+<div class="usage-panel">
+	{{if .Scope.BackURL}}
+		<a class="flex-text-inline tw-mb-3" href="{{.Scope.BackURL}}">{{svg "octicon-arrow-left"}} {{ctx.Locale.Tr .Scope.BackLabel}}</a>
+	{{else if .Scope.Child}}
+		<a class="flex-text-inline tw-mb-3" href="{{QueryBuild .Link "tab" "policies" "resource" .Resource}}">{{svg "octicon-arrow-left"}} {{ctx.Locale.Tr "usage.back_pool"}}</a>
+	{{end}}
+	<div class="flex-left-right tw-mb-3 tw-flex-wrap tw-gap-2">
+		<h3 class="ui header tw-m-0 tw-break-anywhere">
+			{{if and .Scope.Site .Scope.BackURL}}
+				<span class="ui basic label">{{ctx.Locale.Tr (print "usage." .Scope.Kind)}}</span>
+				{{.Scope.Name}}
+			{{else if .Scope.Child}}
+				{{svg "octicon-organization"}} {{if .Scope.ChildName}}{{.Scope.ChildName}}{{else}}{{ctx.Locale.Tr "usage.for_organization" .Scope.Child}}{{end}}
+				<span class="ui basic label">{{ctx.Locale.Tr "usage.organization_limits"}}</span>
+			{{else}}{{.Title}}{{end}}
+		</h3>
+		<div class="flex-text-block tw-flex-wrap">
+			{{if .Scope.Global}}
+				{{if or (eq .Tab "rates") (eq .Tab "runtime")}}
+					<a class="ui small button" href="{{AppSubUrl}}/-/AdminTools/cloud-runners?tab=pricing">{{svg "octicon-graph"}} {{ctx.Locale.Tr "cloud_runner.tab.pricing"}}</a>
+				{{end}}
+				<a class="ui small basic button" href="{{AppSubUrl}}/-/AdminTools/quotas/physical">{{svg "octicon-database"}} {{ctx.Locale.Tr "usage.physical.title"}}</a>
+			{{else if eq .Scope.Area "enterprise"}}
+				<a class="ui small button" href="{{QueryBuild (print .Enterprise.Link "/quotas") "resource" .Resource}}">{{svg "octicon-gear"}} {{ctx.Locale.Tr "usage.admin"}}</a>
+			{{else if .Scope.Child}}
+				<a class="ui small button" href="{{QueryBuild (print .Enterprise.Link "/usage") "tab" "events" "origin" .Scope.Child "resource" .Resource "from" "allocation"}}">{{svg "octicon-list-unordered"}} {{ctx.Locale.Tr "usage.origin_details"}}</a>
+			{{else if eq .Scope.Area "quotas"}}
+				{{if ne .Tab "requests"}}<a class="ui small button" href="{{QueryBuild .Link "tab" "requests" "status" "pending"}}">{{svg "octicon-inbox"}} {{ctx.Locale.Tr "usage.review_queue"}}</a>{{end}}
+				<a class="ui small basic button" href="{{QueryBuild (print .Enterprise.Link "/usage") "resource" .Resource}}">{{svg "octicon-graph"}} {{ctx.Locale.Tr "usage.tab.summary"}}</a>
+			{{else if and (eq .Tab "summary") (or .Scope.CanRequest .Scope.CanAdjust)}}
+				<a class="ui small button" href="{{QueryBuild .Scope.URL "tab" (Iif .Scope.Site "adjustments" "requests") "resource" .Resource "compose" "1"}}">{{svg "octicon-plus"}} {{ctx.Locale.Tr (Iif .Scope.CanAdjust "usage.adjust" "usage.request")}}</a>
+			{{end}}
+		</div>
+	</div>
+	<overflow-menu class="ui secondary pointing tabular borderless menu tw-mb-4">
+		<div class="overflow-menu-items">
+			{{range $tab := .Tabs}}
+				{{- $group := Iif (or (eq $tab "events") (eq $tab "summary")) $.Group "" -}}
+				{{- $period := Iif (or (eq $tab "events") (eq $tab "summary") (eq $tab "operations")) $.Month "" -}}
+				{{- $base := Iif (and $.Scope.Linked (ne $tab "alerts")) $.Link $.Scope.URL -}}
+				{{- $label := Iif (and (eq $tab "requests") $.Scope.EnterprisePage (not $.Scope.Child)) "usage.inbox" (print "usage.tab." $tab) -}}
+				{{- if and (eq $tab "policies") $.Scope.Global}}{{$label = "usage.policy.templates"}}{{end -}}
+				{{- if and (eq $tab "policies") $.Scope.EnterprisePage}}{{$label = "usage.policy.pool_title"}}{{end -}}
+				<a class="{{if eq $.Tab $tab}}active {{end}}item" href="{{QueryBuild $base "tab" $tab "resource" $.Resource "month" $period "group" $group}}">{{ctx.Locale.Tr $label}}</a>
+			{{end}}
+		</div>
+	</overflow-menu>
+	{{if and .Scope.Linked (eq .Tab "alerts")}}
+		<div class="ui compact small menu tw-mb-3">
+			<a class="item {{if not .Scope.Direct}}active{{end}}" href="{{QueryBuild .Link "tab" .Tab "resource" .Resource}}">{{ctx.Locale.Tr "usage.child"}}</a>
+			<a class="item {{if .Scope.Direct}}active{{end}}" href="{{QueryBuild .Link "tab" .Tab "resource" .Resource "audience" "site"}}">{{ctx.Locale.Tr "usage.site_limit"}}</a>
+		</div>
+	{{end}}
+	{{if eq .Tab "summary"}}{{template "usage/report" .}}
+	{{else if eq .Tab "events"}}{{template "usage/events" .}}
+	{{else if eq .Tab "accounts"}}{{template "usage/accounts" .}}
+	{{else if eq .Tab "balances"}}{{template "usage/balances" .}}
+	{{else if eq .Tab "policies"}}{{template "usage/policies" .}}
+	{{else if or (eq .Tab "requests") (eq .Tab "adjustments")}}{{template "usage/requests" .}}
+	{{else if eq .Tab "alerts"}}{{template "usage/alerts" .}}
+	{{else if eq .Tab "runtime"}}{{template "usage/extensions" .}}
+	{{else if eq .Tab "history"}}{{template "usage/history" .}}
+	{{else if eq .Tab "rates"}}{{template "usage/rates" .}}
+	{{else if eq .Tab "operations"}}{{template "usage/operations" .}}
+	{{else if eq .Tab "health"}}{{template "usage/health" .}}
+	{{end}}
+	{{if .Page}}{{template "base/paginate" .}}{{end}}
+</div>

@@ -1,0 +1,112 @@
+<h4 class="ui top attached header flex-left-right tw-flex-wrap tw-gap-2" id="usage-overview">
+	<span>{{ctx.Locale.Tr (print "usage.resource." .Resource)}}</span>
+	<div class="flex-text-block tw-flex-wrap">
+		<a class="ui small basic button" href="{{AppSubUrl}}/-/prices">{{svg "octicon-tag"}} {{ctx.Locale.Tr "usage.cny.prices"}}</a>
+		<a class="ui small basic button" href="{{QueryBuild .Scope.URL "tab" "events" "resource" .Resource "month" .Month "group" .Group}}">{{svg "octicon-list-unordered"}} {{ctx.Locale.Tr "usage.resource_details"}}</a>
+	</div>
+</h4>
+<div class="ui attached segment">
+	<form class="ui form ignore-dirty usage-filters usage-period-filters">
+		{{template "usage/inputs" .}}
+		{{template "usage/period" .}}
+		{{template "usage/resource" .}}
+		<select class="ui dropdown" name="group" aria-label="{{ctx.Locale.Tr "usage.group"}}">
+			{{range $group := .Groups}}
+				<option value="{{$group}}"{{if eq $.Group $group}} selected{{end}}>{{ctx.Locale.Tr (print "usage.group." $group)}}</option>
+			{{end}}
+		</select>
+		<button type="submit" class="ui small button">{{ctx.Locale.Tr "usage.apply"}}</button>
+	</form>
+	{{template "usage/charge_note" .}}
+	{{if or .Selected.Unmeasured (and .Historical .Selected.MeteredSince.IsZero)}}
+		<p class="tw-text-text-light tw-mt-4">{{ctx.Locale.Tr (Iif (eq .Resource "cache_bytes") "usage.cache_unknown" "usage.no_records")}}</p>
+	{{else}}
+		<dl class="usage-metrics">
+			<div>
+				<dt>{{ctx.Locale.Tr (Iif (eq .Resource "cny_micros") "usage.cny.used" "usage.used")}}</dt>
+				<dd data-tooltip-content="{{.Selected.UsedExact}}">{{.Selected.Used}}</dd>
+			</div>
+			<div>
+				<dt>{{ctx.Locale.Tr "usage.available"}}</dt>
+				{{if .Selected.Remaining}}
+					<dd class="{{if .Selected.Blocked}}tw-text-red{{end}}" data-tooltip-content="{{.Selected.RemainingExact}}">{{.Selected.Remaining}}</dd>
+				{{else}}<dd>{{ctx.Locale.Tr "usage.mode.unlimited"}}</dd>{{end}}
+			</div>
+			<div>
+				<dt>{{ctx.Locale.Tr (Iif (eq .Resource "cny_micros") "usage.cny.total" "usage.limit")}}</dt>
+				{{if .Selected.Limited}}
+					<dd data-tooltip-content="{{.Selected.LimitExact}}">{{.Selected.Limit}}</dd>
+				{{else}}<dd>{{ctx.Locale.Tr (print "usage.mode." .Selected.Mode)}}</dd>{{end}}
+			</div>
+			<div>
+				<dt>{{ctx.Locale.Tr "usage.reserved"}}</dt>
+				<dd data-tooltip-content="{{.Selected.ReservedExact}}">{{.Selected.Reserved}}</dd>
+			</div>
+		</dl>
+		{{if .Selected.Percent}}
+			<div class="flex-text-block tw-mt-3">
+				<progress class="tw-min-w-0 tw-grow" value="{{.Selected.Progress}}" max="100" aria-label="{{ctx.Locale.Tr "usage.used"}}"></progress>
+				<strong class="{{if .Selected.Blocked}}tw-text-red{{end}}">{{.Selected.Percent}}</strong>
+			</div>
+		{{end}}
+		<div class="flex-text-block tw-flex-wrap tw-gap-3 tw-mt-3">
+			{{if .Selected.Limited}}<span class="ui basic label">{{ctx.Locale.Tr (print "usage.mode." .Selected.Mode)}}</span>{{end}}
+			{{if .Selected.HasShared}}<span>{{ctx.Locale.Tr "usage.shared_left" .Selected.Shared}}</span>{{end}}
+			{{if not .Selected.Monthly}}<span>{{ctx.Locale.Tr "usage.peak"}} {{.Selected.Peak}}</span>{{end}}
+			{{if .MeanStorage}}<span>{{ctx.Locale.Tr "usage.average"}} {{.MeanStorage}}</span>{{end}}
+			{{if .Selected.HasRaw}}<span>{{ctx.Locale.Tr "usage.actual" .Selected.Raw}}</span>{{end}}
+			{{if not .Forecast.IsZero}}<span>{{ctx.Locale.Tr "usage.forecast"}} {{DateUtils.FullTime .Forecast}}</span>{{end}}
+		</div>
+	{{end}}
+	<div class="flex-text-block tw-flex-wrap tw-mt-3 tw-text-text-light">
+		{{svg "octicon-calendar"}}
+		{{if .Historical}}
+			{{ctx.Locale.Tr "usage.closed"}} {{DateUtils.FullTime .ResetAt}}
+			<a href="{{QueryBuild .Scope.URL "tab" "summary" "resource" .Resource "group" .Group}}">{{ctx.Locale.Tr "usage.current_period"}}</a>
+		{{else if .Selected.Monthly}}
+			{{ctx.Locale.Tr "usage.reset"}} {{DateUtils.FullTime .ResetAt}}
+		{{else}}
+			{{DateUtils.AbsoluteShort .PeriodStart}} – {{DateUtils.AbsoluteShort .ResetAt}}
+		{{end}}
+		{{if .BillingZone}}<span>{{.BillingZone}}</span>{{end}}
+		{{if not .Selected.MeteredSince.IsZero}}<span>{{ctx.Locale.Tr "usage.since"}} {{DateUtils.AbsoluteShort .Selected.MeteredSince}}</span>{{end}}
+	</div>
+	{{template "usage/item_limits" .Selected}}
+	{{if and .Selected.Exhausted (not .Historical)}}
+		<div class="ui warning message">
+			{{ctx.Locale.Tr (Iif .Selected.Blocked "usage.exhausted" "usage.threshold_reached")}}
+			{{if .Selected.Monthly}}{{ctx.Locale.Tr "usage.reset"}} {{DateUtils.FullTime .ResetAt}}{{end}}
+			{{if or .Scope.CanRequest .Scope.CanAdjust}}
+				<a href="{{QueryBuild .Scope.URL "tab" (Iif .Scope.Site "adjustments" "requests") "resource" .Resource "compose" "1"}}">{{ctx.Locale.Tr (Iif .Scope.CanAdjust "usage.adjust" "usage.request")}}</a>
+			{{end}}
+		</div>
+	{{end}}
+</div>
+<div class="ui attached segment"
+	data-fetch-trigger="load"
+	data-fetch-url="{{QueryBuild .Scope.URL "tab" "summary" "breakdown" "1" "resource" .Resource "month" .Month "group" .Group "page" .RankingPage}}"
+	data-fetch-indicator="$this">
+	<a href="{{QueryBuild .Scope.URL "tab" "summary" "resource" .Resource "month" .Month "group" .Group "page" .RankingPage}}">{{ctx.Locale.Tr "usage.reload"}}</a>
+</div>
+<h4 class="ui top attached header flex-left-right tw-flex-wrap">
+	<span>{{ctx.Locale.Tr "usage.monthly"}}</span>
+	{{if .Assignment}}<span class="ui basic label tw-break-anywhere">{{ctx.Locale.Tr "usage.plan"}} {{.Assignment.Plan}}{{if .PlanExpiry}} · {{ctx.Locale.Tr "usage.expires"}} {{.PlanExpiry}}{{end}}</span>{{end}}
+</h4>
+{{if not .Selected.Monthly}}
+	<div class="ui attached segment">
+		{{if .Historical}}{{ctx.Locale.Tr "usage.closed"}}{{else}}{{ctx.Locale.Tr "usage.reset"}}{{end}} {{DateUtils.FullTime .ResetAt}}
+	</div>
+{{end}}
+{{template "usage/summary" dict "Rows" .Cycle "URL" .Scope.URL "Month" .Month "Group" .Group "Active" .Resource}}
+<h4 class="ui top attached header">{{ctx.Locale.Tr "usage.current"}}</h4>
+<div class="ui attached segment">
+	{{ctx.Locale.Tr "usage.capacity_help"}}
+	{{if .Inventory}}
+		{{if .Inventory.CheckedUnix}}
+			<span class="text small muted">{{ctx.Locale.Tr "usage.inventory_checked"}} {{DateUtils.FullTime .Inventory.CheckedUnix}}</span>
+		{{else}}
+			<span class="text small muted">{{ctx.Locale.Tr "usage.baseline_pending"}}</span>
+		{{end}}
+	{{end}}
+</div>
+{{template "usage/summary" dict "Rows" .Gauges "URL" .Scope.URL "Month" .Month "Group" .Group "Active" .Resource}}

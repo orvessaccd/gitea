@@ -1,0 +1,29 @@
+{{template "admin/layout_head" (dict "pageClass" "admin cloud-runners")}}
+	<div class="admin-setting-content">
+		<div class="flex-left-right tw-flex-wrap tw-gap-2 tw-mb-3">
+			<h3 class="ui header tw-m-0">{{svg "octicon-cloud" 20}} {{.Title}}</h3>
+			<div class="flex-text-block tw-flex-wrap">
+				<a class="ui small basic button" href="{{AppSubUrl}}/-/AdminTools/prices">{{svg "octicon-tag"}} {{ctx.Locale.Tr "prices.admin_title"}}</a>
+				<a class="ui small basic button" href="{{AppSubUrl}}/-/AdminTools/quotas?tab=runtime">{{svg "octicon-clock"}} {{ctx.Locale.Tr "cloud_runner.review"}}</a>
+				{{if .EnableActions}}<a class="ui small basic button" href="{{AppSubUrl}}/-/AdminTools/actions/job_queue">{{svg "octicon-list-unordered"}} {{ctx.Locale.Tr "actions.job_queue.title"}}</a>{{end}}
+			</div>
+		</div>
+		<overflow-menu class="ui secondary pointing tabular borderless menu tw-mb-4">
+			<div class="overflow-menu-items">
+				{{range $tab := .CloudTabs}}
+					<a class="{{if eq $tab $.CloudTab}}active {{end}}item" {{if eq $tab $.CloudTab}}aria-current="page"{{end}} href="{{QueryBuild $.Link "tab" $tab}}">{{ctx.Locale.Tr (print "cloud_runner.tab." $tab)}}</a>
+				{{end}}
+			</div>
+		</overflow-menu>
+		{{if and .CloudActionsDisabled (eq .CloudTab "instances")}}
+			<div class="ui warning message">{{ctx.Locale.Tr "cloud_runner.actions_disabled"}}</div>
+		{{else if and .CloudURLInvalid (eq .CloudTab "instances")}}
+			<div class="ui info message">{{ctx.Locale.Tr "cloud_runner.endpoint"}}</div>
+		{{end}}
+		{{if eq .CloudTab "accounts"}}{{template "admin/cloud/accounts" .}}
+		{{else if eq .CloudTab "pools"}}{{template "admin/cloud/pools" .}}
+		{{else if eq .CloudTab "pricing"}}{{template "admin/cloud/pricing" .}}
+		{{else}}{{template "admin/cloud/instances" .}}
+		{{end}}
+	</div>
+{{template "admin/layout_footer" .}}

@@ -11,10 +11,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"uuid"
 
 	"gitea.dev/models/db"
+	"gitea.dev/models/quota"
 	repo_model "gitea.dev/models/repo"
 	"gitea.dev/modules/log"
 	"gitea.dev/modules/setting"
@@ -30,18 +32,69 @@ func NewAttachment(ctx context.Context, attach *repo_model.Attachment, file io.R
 	}
 
 	attach.UUID = uuid.New().String()
-	hasher := sha256.New()
-	// A transaction here would block SQLite writes for the duration of the upload.
-	size, err := storage.Attachments.Save(attach.RelativePath(), io.TeeReader(file, hasher), size)
+	ownerID, err := quota.RepositoryOwner(ctx, attach.RepoID)
 	if err != nil {
-		return nil, fmt.Errorf("NewAttachment: %w", err)
+		return nil, err
 	}
-	attach.Size = size
-	attach.HashSHA256 = hex.EncodeToString(hasher.Sum(nil))
-
-	if err := db.Insert(ctx, attach); err != nil {
-		if errDelete := storage.Attachments.Delete(attach.RelativePath()); errDelete != nil {
-			log.Error("Unable to delete attachment file %s: %v", attach.RelativePath(), errDelete)
+	event := quota.Event{
+		Key: "attachment:" + uuid.New().String(), OwnerID: ownerID, RepoID: attach.RepoID, ActorID: max(0, attach.UploaderID),
+		Resource: "attachment_bytes", Source: "attachment:upload", Amount: size,
+	}
+	if attach.ReleaseID != 0 {
+		event.Resource = "release_bytes"
+	}
+	count := event
+	count.Key += ":count"
+	count.Amount = 1
+	count.Resource = util.Iif(attach.ReleaseID != 0, "release_count", "attachment_count")
+	file, err = quota.LimitItemReader(ctx, ownerID, event.Resource, file, 0, size)
+	if err != nil {
+		if errors.Is(err, quota.ErrExceeded) {
+			return nil, fmt.Errorf("%w: %w", util.ErrContentTooLarge, err)
+		}
+		return nil, err
+	}
+	attempted := false
+	err = quota.WithUpload(ctx, event, func() error {
+		// A transaction here would block SQLite writes for the duration of the upload.
+		hasher := sha256.New()
+		attempted = true
+		written, err := storage.Attachments.Save(attach.RelativePath(), io.TeeReader(file, hasher), size)
+		if err != nil {
+			return fmt.Errorf("NewAttachment: %w", err)
+		}
+		attach.Size = written
+		attach.HashSHA256 = hex.EncodeToString(hasher.Sum(nil))
+		return nil
+	}, func(ctx context.Context) error {
+		ownerID, err := quota.LockRepositoryInventory(ctx, attach.RepoID)
+		if err != nil {
+			return err
+		}
+		event.OwnerID, event.Amount = ownerID, attach.Size
+		count.OwnerID = ownerID
+		if err := quota.CheckItem(ctx, ownerID, event.Resource, attach.Size); err != nil {
+			return err
+		}
+		if err := db.Insert(ctx, attach); err != nil {
+			return err
+		}
+		event.ObjectKind = util.Iif(attach.ReleaseID != 0, "release_attachment", "attachment")
+		event.ObjectID = attach.ID
+		count.ObjectKind, count.ObjectID = event.ObjectKind, event.ObjectID
+		if err := quota.Consume(ctx, count); err != nil {
+			return err
+		}
+		return quota.Consume(ctx, event)
+	}, count)
+	if err != nil {
+		if attempted {
+			if errDelete := storage.Attachments.Delete(attach.RelativePath()); errDelete != nil && !errors.Is(errDelete, fs.ErrNotExist) {
+				log.Error("Unable to delete attachment file %s: %v", attach.RelativePath(), errDelete)
+			}
+		}
+		if errors.Is(err, quota.ErrExceeded) {
+			return nil, fmt.Errorf("%w: %w", util.ErrContentTooLarge, err)
 		}
 		return nil, err
 	}

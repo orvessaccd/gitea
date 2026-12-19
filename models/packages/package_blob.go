@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"gitea.dev/models/db"
+	enterprise_model "gitea.dev/models/enterprise"
 	"gitea.dev/models/perm"
 	"gitea.dev/models/unit"
 	user_model "gitea.dev/models/user"
@@ -149,6 +150,7 @@ func IsBlobAccessibleForUser(ctx context.Context, blobID int64, user *user_model
 		builder.Eq{"`user`.id": user.ID}.
 			// user can see owner
 			Or(builder.In("`user`.visibility", ownerVisibilities)).
+			Or(builder.Eq{"`user`.visibility": structs.VisibleTypeInternal}.And(user_model.InternalOrgVisibilityCond(user))).
 			// owner is an organization and user has access to it
 			Or(builder.Eq{"`user`.type": user_model.UserTypeOrganization}.
 				And(builder.Lte{strconv.Itoa(int(perm.AccessModeRead)): maxTeamAuthorize}.Or(builder.Lte{strconv.Itoa(int(perm.AccessModeRead)): maxTeamUnitAccessMode}))),
@@ -156,6 +158,7 @@ func IsBlobAccessibleForUser(ctx context.Context, blobID int64, user *user_model
 	if !user_model.DoerCanViewPrivate(user) {
 		cond = cond.And(builder.Eq{"`user`.visibility": structs.VisibleTypePublic})
 	}
+	cond = cond.And(enterprise_model.AllowedOrgRequestCondition(ctx, user.ID, "`user`.id"))
 
 	return db.GetEngine(ctx).
 		Table("package_blob").

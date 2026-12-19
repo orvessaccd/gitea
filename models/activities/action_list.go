@@ -220,6 +220,9 @@ func GetFeeds(ctx context.Context, opts GetFeedsOptions) (ActionList, int64, err
 		if !opts.IncludePrivate {
 			cond = cond.And(builder.Eq{"is_private": false})
 		}
+		if !user_model.DoerIsSiteAdminFullAccess(opts.Actor) {
+			cond = cond.And(activityRepoCondition(ctx, opts.Actor))
+		}
 		if opts.OnlyPerformedBy {
 			cond = cond.And(builder.Eq{"act_user_id": opts.RequestedUser.ID})
 		}

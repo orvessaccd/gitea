@@ -1,0 +1,5 @@
+<select class="ui dropdown" name="resource" aria-label="{{ctx.Locale.Tr "usage.resource"}}">
+	{{range $key := .Resources}}
+		<option value="{{$key}}"{{if eq $.Resource $key}} selected{{end}}>{{ctx.Locale.Tr (print "usage.resource." $key)}}</option>
+	{{end}}
+</select>

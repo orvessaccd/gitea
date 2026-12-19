@@ -1,0 +1,47 @@
+{{template "admin/cloud/config_status" .}}
+{{if .CloudAccount}}
+	{{template "admin/cloud/account_form" .}}
+{{else}}
+	{{$new := QueryBuild .Link "tab" "accounts" "new" 1}}
+	<h4 class="ui top attached header flex-left-right tw-flex-wrap tw-gap-2">
+		<span class="flex-text-block">{{ctx.Locale.Tr "cloud_runner.tab.accounts"}} <span class="ui small label">{{.CloudConfigTotal}}</span></span>
+		{{if .CloudConfigTotal}}
+			<a class="ui primary small button" href="{{$new}}">{{svg "octicon-plus"}} {{ctx.Locale.Tr "cloud_runner.config.create_accounts"}}</a>
+		{{end}}
+	</h4>
+	<div class="ui bottom attached segment">
+		{{if .Accounts}}
+			<div class="flex-divided-list items-with-main">
+				{{range .Accounts}}
+					<div class="item tw-flex-wrap">
+						<div class="item-main">
+							<div class="item-title">
+								<a href="{{QueryBuild $.Link "tab" "accounts" "edit" .ID "page" $.CloudConfigPage}}">{{.Name}}</a>
+								{{if .Enabled}}
+									<span class="ui small basic green label">{{ctx.Locale.Tr "enabled"}}</span>
+								{{else}}
+									<span class="ui small label">{{ctx.Locale.Tr "disabled"}}</span>
+								{{end}}
+							</div>
+							<div class="item-body">
+								{{ctx.Locale.Tr (print "cloud_runner.config." .Provider)}}
+								<span>· #{{.ID}}</span>
+							</div>
+						</div>
+						{{template "admin/cloud/config_actions" dict "Root" $ "Row" . "Ready" true}}
+					</div>
+				{{end}}
+			</div>
+		{{else if .CloudConfigTotal}}
+			<a href="{{QueryBuild .Link "tab" "accounts"}}">{{ctx.Locale.Tr "cloud_runner.config.first_page"}}</a>
+		{{else}}
+			<div class="empty-placeholder">
+				{{svg "octicon-cloud" 40 "tw-text-text-light-2"}}
+				<h3>{{ctx.Locale.Tr "cloud_runner.config.no_accounts"}}</h3>
+				<p>{{ctx.Locale.Tr "cloud_runner.config.accounts_intro"}}</p>
+				<a class="ui primary button" href="{{$new}}">{{svg "octicon-plus"}} {{ctx.Locale.Tr "cloud_runner.config.create_accounts"}}</a>
+			</div>
+		{{end}}
+	</div>
+	{{template "admin/cloud/config_footer" .}}
+{{end}}
